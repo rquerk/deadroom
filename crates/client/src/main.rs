@@ -222,12 +222,10 @@ impl App {
             }
         }
         set_default_camera();
-        if matches!(self.screen, Screen::Game) {
-            show_mouse(false);
-        } else {
-            show_mouse(true);
-        }
-        if ui.clicked && (!matches!(self.screen, Screen::Game) || self.session.as_ref().is_some_and(|s| s.paused())) {
+        // in game the crosshair replaces the pointer, but the pause menu draws no crosshair
+        let in_menu = !matches!(self.screen, Screen::Game) || self.session.as_ref().is_some_and(|s| s.paused());
+        show_mouse(in_menu);
+        if ui.clicked && in_menu {
             self.audio.play(Sfx::Click, 0, 0.5);
         }
     }
