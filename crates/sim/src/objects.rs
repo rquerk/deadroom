@@ -5,7 +5,7 @@ use crate::event::{Event, MsgColor, Sfx};
 use crate::map::flag;
 use crate::math::*;
 use crate::thing::*;
-use crate::weapons::{NUM_WEAPONS, WeaponId};
+use crate::weapons::WeaponId;
 use crate::world::{World, add_weapon};
 
 impl World {
@@ -310,8 +310,7 @@ impl World {
         let Kind::Player(p) = &mut t.kind else { return };
         let mut cands: Vec<(Option<usize>, f64)> = Vec::new();
         let mut sum = 0.0;
-        for i in 1..NUM_WEAPONS {
-            let w = &p.weapons[i];
+        for (i, w) in p.weapons.iter().enumerate().skip(1) {
             if !w.active {
                 continue;
             }

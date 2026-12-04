@@ -658,9 +658,9 @@ impl Session {
         self.broadcast(&ServerMsg::GameOver { result, score: g.world.score }, None);
         self.p.phase = Phase::Finished;
         // seats still waiting for a reconnect cannot rejoin a finished game
-        for slot in 0..2 {
-            if self.p.seats[slot].as_ref().is_some_and(|s| s.conn.is_none()) {
-                self.p.seats[slot] = None;
+        for seat in &mut self.p.seats {
+            if seat.as_ref().is_some_and(|s| s.conn.is_none()) {
+                *seat = None;
             }
         }
         self.after_seat_freed();
