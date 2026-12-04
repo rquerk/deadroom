@@ -1,6 +1,7 @@
 //! A running game: Solo (local `World`) or Online (snapshots from the room). Both produce the
 //! same `View` stream; this module adds interpolation, local prediction, camera and effects.
 
+use crate::ambience::Ambience;
 use crate::input::{Letterbox, Sampler, VIEW_H, VIEW_W, unproject};
 use crate::net::NetClient;
 use macroquad::prelude::*;
@@ -96,7 +97,7 @@ pub struct Session {
     cam_prev: Option<V3>,
     pub aim_world: V3,
     pub last_frame: InputFrame,
-    amb_timer: f64,
+    amb: Ambience,
 }
 
 fn rand_unit() -> f64 {
@@ -130,7 +131,7 @@ impl Session {
             cam_prev: None,
             aim_world: V3::ZERO,
             last_frame: InputFrame::default(),
-            amb_timer: 0.0,
+            amb: Ambience::default(),
         }
     }
 
@@ -344,8 +345,7 @@ impl Session {
         self.cam = self.camera();
     }
 
-    /// Zombie ambience driven by the number of zombies on screen (CWorld.ProcessAmbience):
-    /// 0 → silence, 1-2 → 1 channel / 150 ticks, 3-4 → 2 / 150, 5-8 → 3 / 60, more → 3 / tick-ish.
+    /// Zombie moans from the zombies on screen, see `ambience.rs`.
     fn ambience(&mut self, dt: f64) {
         let cam = self.cam;
         let n = self
@@ -358,18 +358,8 @@ impl Session {
                 p.x > -32.0 && p.x < VIEW_W + 32.0 && p.y > -32.0 && p.y < VIEW_H + 32.0
             })
             .count();
-        let (channels, period_ticks) = match n {
-            0 => (0.0, 0.0),
-            1..=2 => (1.0, 150.0),
-            3..=4 => (2.0, 150.0),
-            5..=8 => (3.0, 60.0),
-            _ => (3.0, 15.0),
-        };
-        self.amb_timer -= dt;
-        if channels > 0.0 && self.amb_timer <= 0.0 {
-            self.amb_timer = period_ticks / sim::consts::BASE_FPS / channels;
-            let v = macroquad::rand::gen_range(0u32, 3) as u8;
-            self.fx.sounds.push((Sfx::ZombieMoan, v, 0.45));
+        if let Some(m) = self.amb.update(dt, n, macroquad::rand::gen_range) {
+            self.fx.sounds.push((Sfx::ZombieMoan, m.variant, m.volume));
         }
     }
 

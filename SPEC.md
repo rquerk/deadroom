@@ -660,7 +660,8 @@ Labyrinth 48×40.
 ### 5.3 Audio
 A small synth (`audio.rs`) generates every §1.12 event at startup (noise bursts with envelopes, pitched
 square blips, filtered thumps); 3 variants per sound. Volume falls off with distance from the local
-player (no stereo panning). Zombie ambience follows the original's on-screen-count rule.
+player (no stereo panning). Zombie ambience is driven by the on-screen zombie count, but with random
+gaps and at most 3 overlapping moans instead of the original's fixed timer (§9).
 
 ---------------------------------------------------------------------------------------------------
 ## 6. Deliberate deviations from the original
@@ -720,6 +721,7 @@ Approved at review: all §8 recommendations (original presentation, server-autho
 | online Co-op start | `World::new_with(.., present)` spawns only seated players; a partner joining a running Co-op game drops in via `World::add_player` next to the other player. Joining a running Deathmatch is refused | no idle second character in a solo Co-op room |
 | absent players | a disconnected seat gets an idle input frame (no buttons, aim kept); a connected client with an empty jitter buffer gets `None` (repeat). The world pauses while nobody is connected | "stands idle" without replaying held keys |
 | jitter buffer | cap 4; if > 2 frames stay queued for 8 ticks the oldest two are merged (edges preserved) | bounds added latency after a stall |
+| zombie ambience | random gaps (average 6 s for one zombie on screen, shorter for more, at least 0.7 s), at most 1–3 overlapping moans depending on the count, random variant and volume (`client/src/ambience.rs`) | the original's fixed timer (every 0.2 s at 9+ zombies) stacks the moans into a rhythmic buzz (issue #3) |
 | lobby | the host's Start counts as host-ready; the guest must be Ready. Leaving the lobby frees the seat at once; the 30 s hold applies in game only | |
 | close codes | rejections close 1000; protocol violations (undecodable, > 1 KB, > 120 msg/s) close 1008 | |
 | remake constants | muzzle 0.55 forward / 0.12 right / z 0.75; fireball spawn `pos + dir·1.5r`, z 0.84; explosion lingers 8 ticks (keeps the cell occupied for placement like the original animation); player spawns face the map centre | the original kept these in art data |

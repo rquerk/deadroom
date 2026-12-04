@@ -1,6 +1,7 @@
 //! DEADGRID client: menus, solo play, online lobby (create / join by room code) and the
 //! in-game loop. Runs in the browser (wasm32, served by the Worker) and natively.
 
+mod ambience;
 mod audio;
 mod hud;
 mod input;
