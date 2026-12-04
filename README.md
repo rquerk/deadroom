@@ -82,6 +82,11 @@ so nothing else needs configuring.
 ## Known limitations
 
 - The native client speaks `ws://` only, without TLS, so it cannot reach a deployed `wss://` room.
+- The browser console may log `glBindTexture called with an already deleted texture ID …`, for
+  example on the first pause screen or after quitting to the menu. This is a macroquad bug: when its
+  font atlas grows, it deletes the old texture while text drawn earlier in the same frame still uses
+  it ([not-fl3/macroquad#1088](https://github.com/not-fl3/macroquad/issues/1088), fix proposed in
+  [#1089](https://github.com/not-fl3/macroquad/pull/1089)). At most some text is missing for a single frame.
 - The Durable Object's hibernation/restore path is covered by unit tests only. A game in progress
   during a deploy is lost, and players reconnect into the lobby.
 - `wrangler dev` may log `NOSENTRY RPC connection broken … incoming RPC message exceeds size limit`
