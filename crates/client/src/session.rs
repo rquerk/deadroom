@@ -179,12 +179,21 @@ impl Session {
         ((get_time() - self.cur_time) / self.tick_dt).clamp(0.0, 1.0) as f32
     }
 
+    /// Whether my current weapon fires once per press with a cooldown (pistol, shotgun, rockets);
+    /// touch controls repeat the press while the aim stick is held.
+    fn semi_auto(&self) -> bool {
+        self.cur.players[self.my_slot as usize].as_ref().is_some_and(|p| {
+            let d = sim::weapons::WeaponId::from_index(p.current as usize).def();
+            !d.auto && !d.on_release && d.fire_rate > 1
+        })
+    }
+
     /// Per-frame update. Returns true if the session wants to leave (quit from pause).
     pub fn update(&mut self, dt: f64, sampler: &mut Sampler, lb: &Letterbox, net: Option<&mut NetClient>) {
         let mouse = lb.mouse();
         self.aim_world = unproject(mouse, self.cam);
-        sampler.poll();
-        let toggle_pause = is_key_pressed(KeyCode::P) || is_key_pressed(KeyCode::Escape);
+        sampler.poll(self.paused());
+        let toggle_pause = is_key_pressed(KeyCode::P) || is_key_pressed(KeyCode::Escape) || sampler.take_pause();
         if let Backend::Solo(w) = &mut self.backend
             && toggle_pause
             && w.result.is_none()
@@ -198,7 +207,7 @@ impl Session {
             self.acc -= self.tick_dt;
             steps += 1;
             let me = self.pred.or_else(|| self.my_pos(1.0));
-            let f = sampler.frame(me, self.aim_world);
+            let f = sampler.frame(me, self.aim_world, self.semi_auto());
             self.last_frame = f;
             match &mut self.backend {
                 Backend::Solo(w) => {

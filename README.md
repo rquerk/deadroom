@@ -48,6 +48,9 @@ DEADGRID_SERVER=ws://127.0.0.1:8787 cargo run -p client --release -- --room=ABCD
 release, and power follows the cursor distance) · right click detonates charge packs ·
 `1`–`0`, mouse wheel or `Q`/`E` to switch weapons · `P`/`Esc` to pause.
 
+On phones and tablets (landscape): left thumb moves, right thumb aims and fires while pushed (a quick tap
+fires once, grenades throw on release), tap a weapon at the bottom to switch, `DET` detonates charge packs.
+
 ## Verify
 
 ```bash

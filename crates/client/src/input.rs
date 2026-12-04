@@ -1,6 +1,7 @@
-//! Keyboard/mouse sampling into per-tick `InputFrame`s, and the screen → world unprojection of
+//! Keyboard/mouse/touch sampling into per-tick `InputFrame`s, and the screen → world unprojection of
 //! the mouse onto the aim plane (SPEC §2.3).
 
+use crate::touch::{Layout, TouchControls};
 use macroquad::prelude::*;
 use sim::consts::{AIM_PLANE_Z, CELL_PX, PROJ_K};
 use sim::input::{InputFrame, WeaponCmd, btn};
@@ -61,24 +62,45 @@ pub struct Sampler {
     released: bool,
     detonate: bool,
     weapon: WeaponCmd,
+    pause: bool,
     seq: u32,
     pub enabled: bool,
+    pub touch: TouchControls,
 }
 
 impl Sampler {
-    /// Call every rendered frame.
-    pub fn poll(&mut self) {
+    /// Call every rendered frame. `paused`: touches don't move, aim or fire.
+    pub fn poll(&mut self, paused: bool) {
         if !self.enabled {
             return;
         }
-        if is_mouse_button_pressed(MouseButton::Left) {
-            self.pressed = true;
-        }
-        if is_mouse_button_released(MouseButton::Left) {
-            self.released = true;
-        }
-        if is_mouse_button_pressed(MouseButton::Right) {
-            self.detonate = true;
+        if self.touch.active {
+            // touches also arrive as mouse events: ignore the mouse while in touch mode
+            let t = &mut self.touch;
+            t.update(&touches(), &Layout::current(), get_time(), paused);
+            self.pressed |= std::mem::take(&mut t.fire_pressed);
+            self.released |= std::mem::take(&mut t.fire_released);
+            self.detonate |= std::mem::take(&mut t.detonate);
+            self.pause |= std::mem::take(&mut t.pause);
+            if let Some(i) = t.weapon.take() {
+                self.weapon = WeaponCmd::Select(i);
+            }
+        } else {
+            if is_mouse_button_pressed(MouseButton::Left) {
+                self.pressed = true;
+            }
+            if is_mouse_button_released(MouseButton::Left) {
+                self.released = true;
+            }
+            if is_mouse_button_pressed(MouseButton::Right) {
+                self.detonate = true;
+            }
+            let (_, wy) = mouse_wheel();
+            if wy > 0.0 {
+                self.weapon = WeaponCmd::Prev;
+            } else if wy < 0.0 {
+                self.weapon = WeaponCmd::Next;
+            }
         }
         let keys = [
             KeyCode::Key1,
@@ -103,16 +125,16 @@ impl Sampler {
         if is_key_pressed(KeyCode::Q) {
             self.weapon = WeaponCmd::Prev;
         }
-        let (_, wy) = mouse_wheel();
-        if wy > 0.0 {
-            self.weapon = WeaponCmd::Prev;
-        } else if wy < 0.0 {
-            self.weapon = WeaponCmd::Next;
-        }
     }
 
-    /// Build the frame for the next simulation tick (consumes edges).
-    pub fn frame(&mut self, player: Option<V3>, aim_world: V3) -> InputFrame {
+    /// True once after the touch pause button was tapped.
+    pub fn take_pause(&mut self) -> bool {
+        std::mem::take(&mut self.pause)
+    }
+
+    /// Build the frame for the next simulation tick (consumes edges). `repeat`: the current weapon
+    /// fires once per press (pistol, shotgun, rockets), so a held aim stick presses again every tick.
+    pub fn frame(&mut self, player: Option<V3>, aim_world: V3, repeat: bool) -> InputFrame {
         let mut b = 0u8;
         if self.enabled {
             if is_key_down(KeyCode::W) || is_key_down(KeyCode::Up) {
@@ -127,7 +149,15 @@ impl Sampler {
             if is_key_down(KeyCode::D) || is_key_down(KeyCode::Right) {
                 b |= btn::RIGHT;
             }
-            if is_mouse_button_down(MouseButton::Left) {
+            if self.touch.active {
+                b |= self.touch.move_buttons(Layout::current().radius);
+                if self.touch.firing() {
+                    b |= btn::FIRE_HELD;
+                    if repeat {
+                        b |= btn::FIRE_PRESSED;
+                    }
+                }
+            } else if is_mouse_button_down(MouseButton::Left) {
                 b |= btn::FIRE_HELD;
             }
         }
@@ -141,6 +171,7 @@ impl Sampler {
             b |= btn::DETONATE;
         }
         let (aim, dist) = match player {
+            _ if self.touch.active => (self.touch.aim, self.touch.aim_distance()),
             Some(p) => {
                 let m = sim::fire::muzzle(p, aim_angle(p, aim_world));
                 let a = if aim_world.dist2d(p) < 0.6 { aim_angle(p, aim_world) } else { atan2(aim_world.y - m.y, aim_world.x - m.x) };

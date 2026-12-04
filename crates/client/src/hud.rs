@@ -3,6 +3,7 @@
 
 use crate::input::{Letterbox, VIEW_H, VIEW_W, project};
 use crate::session::Session;
+use crate::touch::{Layout, TouchControls, WEAPON_SLOTS};
 use macroquad::prelude::*;
 use sim::consts::{AIM_PLANE_Z, CELL_PX, PROJ_K};
 use sim::event::MsgColor;
@@ -91,7 +92,8 @@ fn msg_color(c: MsgColor) -> Color {
 }
 
 /// In-game HUD. `online` = (room code, rtt ms).
-pub fn draw_hud(s: &Session, alpha: f32, online: Option<(&str, f64)>) {
+/// `touch`: touch controls are shown; they draw their own, bigger weapon row (`draw_touch`).
+pub fn draw_hud(s: &Session, alpha: f32, online: Option<(&str, f64)>, touch: bool) {
     let g = &s.cur.global;
     let cam = s.cam;
     // per-player life bar + weapon label above the head
@@ -130,7 +132,7 @@ pub fn draw_hud(s: &Session, alpha: f32, online: Option<(&str, f64)>) {
         text(&t, VIEW_W - 8.0 - crate::hud::text_w(&t, 15.0), 16.0, 15.0, ACCENT2);
     }
     // weapon bar (my player)
-    if let Some(ps) = s.cur.players[s.my_slot as usize].as_ref() {
+    if let Some(ps) = s.cur.players[s.my_slot as usize].as_ref().filter(|_| !touch) {
         let n = 10;
         let bw = 58.0;
         let x0 = VIEW_W / 2.0 - bw * n as f32 / 2.0;
@@ -204,4 +206,61 @@ pub fn draw_pause(s: &Session, ui: &Ui, can_toggle: bool) -> Option<bool> {
         r = Some(true);
     }
     r
+}
+
+/// Touch controls, in window pixels (call with the default camera). Mostly transparent so they
+/// cover little of the game; on a landscape phone the sticks sit in the letterbox side bars.
+pub fn draw_touch(s: &Session, c: &TouchControls, paused: bool) {
+    let l = Layout::current();
+    let line = Color::new(1.0, 1.0, 1.0, 0.35);
+    let fill = Color::new(1.0, 1.0, 1.0, 0.08);
+    let knob = Color::new(1.0, 1.0, 1.0, 0.3);
+    // pause: two bars
+    let p = l.pause;
+    draw_circle(p.center().x, p.center().y, p.w / 2.0, fill);
+    draw_circle_lines(p.center().x, p.center().y, p.w / 2.0, 2.0, line);
+    for dx in [-0.12, 0.12] {
+        draw_rectangle(p.center().x + dx * p.w - p.w * 0.05, p.y + p.h * 0.3, p.w * 0.1, p.h * 0.4, line);
+    }
+    if paused {
+        return;
+    }
+    // sticks: at home when idle, under the finger when held
+    for (stick, home) in [(c.move_stick, l.move_home), (c.aim_stick, l.aim_home)] {
+        let (o, k) = match stick {
+            Some(st) => (st.origin, st.origin + st.deflection(l.radius) * l.radius),
+            None => (home, home),
+        };
+        draw_circle(o.x, o.y, l.radius, fill);
+        draw_circle_lines(o.x, o.y, l.radius, 2.0, line);
+        draw_circle(k.x, k.y, l.radius * 0.4, knob);
+    }
+    let fire_label = "FIRE";
+    let fs = l.radius * 0.3;
+    let dim = measure_text(fire_label, None, fs as u16, 1.0);
+    draw_text(fire_label, l.aim_home.x - dim.width / 2.0, l.aim_home.y - l.radius - fs * 0.4, fs, line);
+    // detonate (charge packs)
+    let d = l.detonate;
+    draw_circle(d.center().x, d.center().y, d.w / 2.0, Color::new(1.0, 0.3, 0.2, 0.12));
+    draw_circle_lines(d.center().x, d.center().y, d.w / 2.0, 2.0, Color::new(1.0, 0.4, 0.3, 0.45));
+    let dim = measure_text("DET", None, (d.w * 0.3) as u16, 1.0);
+    draw_text("DET", d.center().x - dim.width / 2.0, d.center().y + dim.height / 2.0, d.w * 0.3, Color::new(1.0, 0.6, 0.5, 0.7));
+    // weapon row
+    let Some(ps) = s.cur.players[s.my_slot as usize].as_ref() else { return };
+    let w = l.weapons;
+    let cw = w.w / WEAPON_SLOTS as f32;
+    for i in 0..WEAPON_SLOTS {
+        let wv = ps.weapons.get(i).cloned().unwrap_or_default();
+        let x = w.x + i as f32 * cw;
+        let sel = i == ps.current as usize;
+        draw_rectangle(x + 1.0, w.y, cw - 2.0, w.h, if sel { Color::new(0.17, 0.45, 0.43, 0.6) } else { Color::new(0.06, 0.07, 0.09, 0.35) });
+        let a = if !wv.active { 0.25 } else if wv.total != sim::weapons::INFINITE_AMMO && wv.ammo <= 0 { 0.45 } else { 0.85 };
+        let col = Color::new(1.0, 1.0, 1.0, a);
+        let fs = (w.h * 0.3).min(cw * 0.22);
+        let name = WeaponId::from_index(i).def().short_name;
+        draw_text(name, x + 4.0, w.y + w.h * 0.8, fs, col);
+        if wv.active && wv.total != sim::weapons::INFINITE_AMMO {
+            draw_text(format!("{}", wv.ammo.max(0)), x + 4.0, w.y + w.h * 0.38, fs, Color::new(ACCENT2.r, ACCENT2.g, ACCENT2.b, a));
+        }
+    }
 }

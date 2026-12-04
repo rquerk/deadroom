@@ -394,6 +394,20 @@ y = (Sy + Cy) / s + k·h
 - Screen scaling: the logical view is 640×480 (20×15 cells, parity); the window letterboxes with scale
   `min(W/640, H/480)`. Mouse window coordinates are mapped back with that scale before unprojection.
 
+### 2.4 Touch controls (phones and tablets, `client/src/touch.rs`)
+- Twin-stick, drawn mostly transparent in window pixels; on a landscape phone the sticks sit in the
+  letterbox side bars. Sticks float: they start where the finger lands (left half: move, right half: aim).
+- Move stick → the same 8 movement buttons as `WASD` (45° sectors, 25 % dead zone).
+- Aim stick → aim angle; pushed out of the dead zone = fire held. Press weapons (pistol, shotgun,
+  rockets) repeat the press every tick while held; grenades throw on release with the aim distance
+  scaled from the stick deflection (1.5–8 cells). A quick tap on the right half fires once without
+  changing the aim.
+- Bigger tappable weapon row instead of the HUD weapon bar; pause and detonate (`DET`) buttons.
+- Mode: the input used last wins (a touch shows the controls, a key press or mouse movement hides them);
+  in touch mode mouse events are ignored, since browsers also report touches as mouse events.
+- Page: landscape only. Upright touch devices get a "rotate" hint (CSS); the first touch requests
+  fullscreen and locks landscape where supported (Android browsers, not iPhone Safari).
+
 ---------------------------------------------------------------------------------------------------
 ## 3. Online multiplayer on Cloudflare Workers + Durable Objects
 
@@ -677,6 +691,7 @@ player (no stereo panning). Zombie ambience follows the original's on-screen-cou
 | 9 | name, characters, art, sounds, 18 rooms | original title, characters, procedural art, synthesized SFX, original maps | §0.3 |
 | 10 | online highscores (CMG), site lock, quality toggle, context menu | removed | defunct services / not needed |
 | 11 | unobtainable/stub weapons and dead code | not ported | §1.13 |
+| 12 | keyboard only | touch controls (§2.4); a held aim stick repeats press weapons | phones/tablets; repeated taps on a stick are impractical |
 
 ---------------------------------------------------------------------------------------------------
 ## 7. Verification plan (Phase 4)

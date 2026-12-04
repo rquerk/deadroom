@@ -8,6 +8,7 @@ mod net;
 mod platform;
 mod render;
 mod session;
+mod touch;
 
 use hud::{ACCENT, ACCENT2, PANEL, Ui, text, text_c};
 use input::{Letterbox, Sampler, VIEW_H, VIEW_W};
@@ -198,6 +199,7 @@ impl App {
     fn frame(&mut self) {
         let lb = Letterbox::current();
         let dt = get_frame_time() as f64;
+        self.sampler.touch.detect(get_time());
         self.audio.begin_frame();
         self.pump_net();
         clear_background(Color::from_hex(0x07080a));
@@ -222,6 +224,11 @@ impl App {
             }
         }
         set_default_camera();
+        if let (Screen::Game, Some(s)) = (&self.screen, &self.session)
+            && self.sampler.touch.active
+        {
+            hud::draw_touch(s, &self.sampler.touch, s.paused());
+        }
         if matches!(self.screen, Screen::Game) {
             show_mouse(false);
         } else {
@@ -251,8 +258,13 @@ impl App {
             self.join_text.clear();
             self.screen = Screen::Join;
         }
-        text_c("WASD move | mouse aim | left click fire | 1-0, wheel, Q/E weapons | P pause", VIEW_W / 2.0, 380.0, 11.0, GRAY);
-        text_c("Right click detonates charge packs", VIEW_W / 2.0, 396.0, 11.0, GRAY);
+        if self.sampler.touch.active {
+            text_c("Left thumb moves | right thumb aims and fires while pushed, a tap fires once", VIEW_W / 2.0, 380.0, 11.0, GRAY);
+            text_c("Tap a weapon at the bottom to switch | DET detonates charge packs", VIEW_W / 2.0, 396.0, 11.0, GRAY);
+        } else {
+            text_c("WASD move | mouse aim | left click fire | 1-0, wheel, Q/E weapons | P pause", VIEW_W / 2.0, 380.0, 11.0, GRAY);
+            text_c("Right click detonates charge packs", VIEW_W / 2.0, 396.0, 11.0, GRAY);
+        }
     }
 
     fn solo_setup(&mut self, ui: &Ui) {
@@ -427,7 +439,7 @@ impl App {
             r.draw_world(s, alpha, view_cam);
         }
         let online = self.lobby.as_ref().map(|l| (l.code.clone(), self.net.as_ref().map(|n| n.rtt_ms).unwrap_or(0.0)));
-        hud::draw_hud(s, alpha, online.as_ref().map(|(c, r)| (c.as_str(), *r)));
+        hud::draw_hud(s, alpha, online.as_ref().map(|(c, r)| (c.as_str(), *r)), self.sampler.touch.active);
         if s.paused() {
             let can_toggle = self.lobby.as_ref().is_none_or(|l| l.my_slot == 0);
             match hud::draw_pause(s, ui, can_toggle) {
@@ -449,7 +461,7 @@ impl App {
                 }
                 None => {}
             }
-        } else {
+        } else if !self.sampler.touch.active {
             hud::draw_crosshair(lb);
         }
         if s.result.is_some() {
