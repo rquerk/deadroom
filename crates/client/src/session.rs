@@ -92,6 +92,8 @@ pub struct Session {
     pub result: Option<(GameResult, u64)>,
     pub cam: Vec2,
     cam_target: Option<V3>,
+    /// `cam_target` one tick earlier; the camera is drawn between the two, like entities.
+    cam_prev: Option<V3>,
     pub aim_world: V3,
     pub last_frame: InputFrame,
     amb_timer: f64,
@@ -125,6 +127,7 @@ impl Session {
             result: None,
             cam: vec2(0.0, 0.0),
             cam_target: None,
+            cam_prev: None,
             aim_world: V3::ZERO,
             last_frame: InputFrame::default(),
             amb_timer: 0.0,
@@ -290,6 +293,7 @@ impl Session {
     pub fn snap_camera(&mut self) {
         if let Some(p) = self.my_pos(1.0) {
             self.cam_target = Some(p);
+            self.cam_prev = Some(p);
             self.cam = Self::clamp_view(self.view_centre(p), &self.def);
         }
     }
@@ -316,11 +320,21 @@ impl Session {
         } else {
             target
         };
+        self.cam_prev = Some(last);
         self.cam_target = Some(next);
     }
 
+    /// View origin for this frame. The camera only moves once per tick (`track_camera`), so it is
+    /// interpolated between the last two tick positions with the same `alpha` as the entities;
+    /// otherwise it moves in 25 Hz steps while the player moves every frame, and the view judders.
     pub fn camera(&self) -> Vec2 {
-        let t = self.cam_target.or_else(|| self.my_pos(1.0)).unwrap_or(V3::ZERO);
+        let t = match (self.cam_prev, self.cam_target) {
+            (Some(a), Some(b)) => {
+                let k = self.alpha() as f64;
+                V3::new(a.x + (b.x - a.x) * k, a.y + (b.y - a.y) * k, 0.0)
+            }
+            _ => self.cam_target.or_else(|| self.my_pos(1.0)).unwrap_or(V3::ZERO),
+        };
         let mut c = Self::clamp_view(self.view_centre(t), &self.def);
         c.y += self.fx.shake;
         c
