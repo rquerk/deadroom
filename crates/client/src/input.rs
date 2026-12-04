@@ -11,7 +11,9 @@ use sim::math::{V3, angle_to_u16, atan2};
 pub const VIEW_W: f32 = 640.0;
 pub const VIEW_H: f32 = 480.0;
 
-/// Letterbox mapping from the window to the 640×480 logical view.
+/// Letterbox mapping from the window to the 640×480 logical view. Window units are macroquad's
+/// `screen_width()` units (browser pixels); the GL viewport and touches use physical pixels, which
+/// are `screen_dpi_scale()` times as many.
 #[derive(Clone, Copy, Debug)]
 pub struct Letterbox {
     pub x: f32,
@@ -32,10 +34,11 @@ impl Letterbox {
     }
     /// y-down logical 640×480 camera, letterboxed into the window.
     pub fn camera(&self) -> Camera2D {
+        let d = screen_dpi_scale();
         Camera2D {
             zoom: vec2(2.0 / VIEW_W, 2.0 / VIEW_H),
             target: vec2(VIEW_W / 2.0, VIEW_H / 2.0),
-            viewport: Some((self.x as i32, self.y as i32, (VIEW_W * self.scale) as i32, (VIEW_H * self.scale) as i32)),
+            viewport: Some(((self.x * d) as i32, (self.y * d) as i32, (VIEW_W * self.scale * d) as i32, (VIEW_H * self.scale * d) as i32)),
             ..Default::default()
         }
     }
@@ -77,7 +80,10 @@ impl Sampler {
         if self.touch.active {
             // touches also arrive as mouse events: ignore the mouse while in touch mode
             let t = &mut self.touch;
-            t.update(&touches(), &Layout::current(), get_time(), paused);
+            // touches come in physical pixels, everything else in window units
+            let d = screen_dpi_scale();
+            let ts: Vec<Touch> = touches().into_iter().map(|t| Touch { position: t.position / d, ..t }).collect();
+            t.update(&ts, &Layout::current(), get_time(), paused);
             self.pressed |= std::mem::take(&mut t.fire_pressed);
             self.released |= std::mem::take(&mut t.fire_released);
             self.detonate |= std::mem::take(&mut t.detonate);

@@ -16,14 +16,19 @@ pub const ACCENT: Color = Color::new(0.17, 0.70, 0.66, 1.0);
 pub const ACCENT2: Color = Color::new(0.88, 0.63, 0.20, 1.0);
 pub const PANEL: Color = Color::new(0.06, 0.07, 0.09, 0.85);
 
-/// Text rasterised at window resolution (crisp under the letterbox scale).
+/// Physical pixels per logical view pixel: text is rasterised at that size so it stays crisp.
+fn text_scale() -> f32 {
+    Letterbox::current().scale.max(0.5) * screen_dpi_scale()
+}
+
+/// Text rasterised at physical resolution (crisp under the letterbox scale).
 pub fn text(s: &str, x: f32, y: f32, size: f32, color: Color) {
-    let sc = Letterbox::current().scale.max(0.5);
+    let sc = text_scale();
     draw_text_ex(s, x, y, TextParams { font_size: (size * sc) as u16, font_scale: 1.0 / sc, color, ..Default::default() });
 }
 
 pub fn text_w(s: &str, size: f32) -> f32 {
-    let sc = Letterbox::current().scale.max(0.5);
+    let sc = text_scale();
     measure_text(s, None, (size * sc) as u16, 1.0 / sc).width
 }
 
@@ -218,7 +223,7 @@ pub fn draw_touch(s: &Session, c: &TouchControls, paused: bool) {
     // pause: two bars
     let p = l.pause;
     draw_circle(p.center().x, p.center().y, p.w / 2.0, fill);
-    draw_circle_lines(p.center().x, p.center().y, p.w / 2.0, 2.0, line);
+    draw_circle_lines(p.center().x, p.center().y, p.w / 2.0, l.radius * 0.03, line);
     for dx in [-0.12, 0.12] {
         draw_rectangle(p.center().x + dx * p.w - p.w * 0.05, p.y + p.h * 0.3, p.w * 0.1, p.h * 0.4, line);
     }
@@ -232,19 +237,16 @@ pub fn draw_touch(s: &Session, c: &TouchControls, paused: bool) {
             None => (home, home),
         };
         draw_circle(o.x, o.y, l.radius, fill);
-        draw_circle_lines(o.x, o.y, l.radius, 2.0, line);
+        draw_circle_lines(o.x, o.y, l.radius, l.radius * 0.03, line);
         draw_circle(k.x, k.y, l.radius * 0.4, knob);
     }
-    let fire_label = "FIRE";
-    let fs = l.radius * 0.3;
-    let dim = measure_text(fire_label, None, fs as u16, 1.0);
-    draw_text(fire_label, l.aim_home.x - dim.width / 2.0, l.aim_home.y - l.radius - fs * 0.4, fs, line);
     // detonate (charge packs)
     let d = l.detonate;
     draw_circle(d.center().x, d.center().y, d.w / 2.0, Color::new(1.0, 0.3, 0.2, 0.12));
-    draw_circle_lines(d.center().x, d.center().y, d.w / 2.0, 2.0, Color::new(1.0, 0.4, 0.3, 0.45));
-    let dim = measure_text("DET", None, (d.w * 0.3) as u16, 1.0);
-    draw_text("DET", d.center().x - dim.width / 2.0, d.center().y + dim.height / 2.0, d.w * 0.3, Color::new(1.0, 0.6, 0.5, 0.7));
+    draw_circle_lines(d.center().x, d.center().y, d.w / 2.0, l.radius * 0.03, Color::new(1.0, 0.4, 0.3, 0.45));
+    let fs = d.w * 0.3;
+    let dw = measure_text("DET", None, (fs * screen_dpi_scale()) as u16, 1.0 / screen_dpi_scale()).width;
+    screen_text("DET", d.center().x - dw / 2.0, d.center().y + fs * 0.35, fs, Color::new(1.0, 0.6, 0.5, 0.7));
     // weapon row
     let Some(ps) = s.cur.players[s.my_slot as usize].as_ref() else { return };
     let w = l.weapons;
@@ -256,11 +258,17 @@ pub fn draw_touch(s: &Session, c: &TouchControls, paused: bool) {
         draw_rectangle(x + 1.0, w.y, cw - 2.0, w.h, if sel { Color::new(0.17, 0.45, 0.43, 0.6) } else { Color::new(0.06, 0.07, 0.09, 0.35) });
         let a = if !wv.active { 0.25 } else if wv.total != sim::weapons::INFINITE_AMMO && wv.ammo <= 0 { 0.45 } else { 0.85 };
         let col = Color::new(1.0, 1.0, 1.0, a);
-        let fs = (w.h * 0.3).min(cw * 0.22);
+        let fs = (w.h * 0.4).min(cw / 5.0);
         let name = WeaponId::from_index(i).def().short_name;
-        draw_text(name, x + 4.0, w.y + w.h * 0.8, fs, col);
+        screen_text(name, x + 4.0, w.y + w.h * 0.8, fs, col);
         if wv.active && wv.total != sim::weapons::INFINITE_AMMO {
-            draw_text(format!("{}", wv.ammo.max(0)), x + 4.0, w.y + w.h * 0.38, fs, Color::new(ACCENT2.r, ACCENT2.g, ACCENT2.b, a));
+            screen_text(&format!("{}", wv.ammo.max(0)), x + 4.0, w.y + w.h * 0.38, fs, Color::new(ACCENT2.r, ACCENT2.g, ACCENT2.b, a));
         }
     }
+}
+
+/// Text in window units (default camera), rasterised at physical resolution.
+fn screen_text(s: &str, x: f32, y: f32, size: f32, color: Color) {
+    let d = screen_dpi_scale();
+    draw_text_ex(s, x, y, TextParams { font_size: (size * d) as u16, font_scale: 1.0 / d, color, ..Default::default() });
 }

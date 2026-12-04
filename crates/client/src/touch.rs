@@ -41,11 +41,12 @@ pub struct Layout {
 
 impl Layout {
     pub fn new(w: f32, h: f32, lb: &Letterbox) -> Layout {
-        let radius = (h * 0.14).clamp(40.0, 110.0);
+        // relative to the height, so the controls are the same size on every screen
+        let radius = h * 0.14;
         // in the letterbox side bars if they are wide enough (landscape phones), else in the corners
         let side = (lb.x / 2.0).max(radius * 1.3);
         let game_w = VIEW_W * lb.scale;
-        let row_h = (radius * 0.6).max(36.0);
+        let row_h = radius * 0.6;
         let weapons = Rect::new(lb.x, h - row_h - 4.0, game_w, row_h);
         let stick_y = weapons.y - radius * 1.1;
         let b = radius * 0.8;
@@ -54,7 +55,7 @@ impl Layout {
             move_home: vec2(side, stick_y),
             aim_home: vec2(w - side, stick_y),
             pause: Rect::new(w - side - b / 2.0, radius * 0.3, b, b),
-            detonate: Rect::new(w - side - b / 2.0, stick_y - radius * 2.2, b, b),
+            detonate: Rect::new(w - side - b / 2.0, stick_y - radius * 2.5, b, b),
             weapons,
             width: w,
         }
@@ -159,11 +160,7 @@ impl TouchControls {
             self.release_all();
         }
         let r = layout.radius;
-        if let Some(s) = self.move_stick.as_mut()
-            && s.deflection(r).length() >= DEAD_ZONE
-        {
-            s.left_dead_zone = true;
-        }
+        let moving = self.move_stick.map(|s| s.deflection(r)).filter(|d| d.length() >= DEAD_ZONE);
         let aiming = self.aim_stick.map(|s| s.deflection(r)).filter(|d| d.length() >= DEAD_ZONE);
         if let Some(d) = aiming {
             self.aim = (d.y as f64).atan2(d.x as f64);
@@ -171,6 +168,11 @@ impl TouchControls {
             if let Some(s) = self.aim_stick.as_mut() {
                 s.left_dead_zone = true;
             }
+        } else if let Some(d) = moving
+            && self.aim_stick.is_none()
+        {
+            // no thumb on the aim side: face where you walk (as in the original), so a tap fires ahead
+            self.aim = (d.y as f64).atan2(d.x as f64);
         }
         self.set_firing(aiming.is_some());
     }
@@ -332,6 +334,19 @@ mod tests {
         c.update(&[touch(1, TouchPhase::Ended, o.x, o.y + l.radius)], &l, 1.0, false);
         assert!(!c.firing() && c.fire_released && !c.fire_pressed, "releasing the stick is not a tap");
         assert!((c.aim - std::f64::consts::FRAC_PI_2).abs() < 1e-6, "aim is kept after letting go");
+    }
+
+    #[test]
+    fn walking_turns_the_aim_until_the_aim_stick_is_used() {
+        let l = layout();
+        let (m, a) = (l.move_home, l.aim_home);
+        let mut c = drag(m, m + vec2(0.0, -l.radius));
+        assert!((c.aim + std::f64::consts::FRAC_PI_2).abs() < 1e-6, "faces up while walking up");
+        assert!(!c.firing(), "walking alone doesn't fire");
+        // aim stick pushed right while still walking up: the aim stick wins
+        c.update(&[touch(1, TouchPhase::Stationary, m.x, m.y - l.radius), touch(2, TouchPhase::Started, a.x, a.y)], &l, 0.2, false);
+        c.update(&[touch(1, TouchPhase::Stationary, m.x, m.y - l.radius), touch(2, TouchPhase::Moved, a.x + l.radius, a.y)], &l, 0.3, false);
+        assert!(c.aim.abs() < 1e-6, "aims right");
     }
 
     #[test]

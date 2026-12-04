@@ -401,10 +401,11 @@ y = (Sy + Cy) / s + k·h
 - Aim stick → aim angle; pushed out of the dead zone = fire held. Press weapons (pistol, shotgun,
   rockets) repeat the press every tick while held; grenades throw on release with the aim distance
   scaled from the stick deflection (1.5–8 cells). A quick tap on the right half fires once without
-  changing the aim.
+  changing the aim. Without a thumb on the aim side, the aim follows the move stick (as in the original).
 - Bigger tappable weapon row instead of the HUD weapon bar; pause and detonate (`DET`) buttons.
 - Mode: the input used last wins (a touch shows the controls, a key press or mouse movement hides them);
   in touch mode mouse events are ignored, since browsers also report touches as mouse events.
+- Rendering at the screen's full resolution (`high_dpi`); control sizes are relative to the window height.
 - Page: landscape only. Upright touch devices get a "rotate" hint (CSS); the first touch requests
   fullscreen and locks landscape where supported (Android browsers, not iPhone Safari).
 
