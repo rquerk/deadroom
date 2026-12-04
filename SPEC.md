@@ -396,7 +396,8 @@ y = (Sy + Cy) / s + k·h
 
 ### 2.4 Touch controls (phones and tablets, `client/src/touch.rs`)
 - Twin-stick, drawn mostly transparent in window pixels; on a landscape phone the sticks sit in the
-  letterbox side bars. Sticks float: they start where the finger lands (left half: move, right half: aim).
+  letterbox side bars. A finger on a drawn stick uses it in place (its edge pushes at once); elsewhere the stick
+  floats and starts where the finger lands (left half: move, right half: aim).
 - Move stick → the same 8 movement buttons as `WASD` (45° sectors, 25 % dead zone).
 - Aim stick → aim angle; pushed out of the dead zone = fire held. Press weapons (pistol, shotgun,
   rockets) repeat the press every tick while held; grenades throw on release with the aim distance

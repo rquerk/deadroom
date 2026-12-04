@@ -2,8 +2,9 @@
 //! right that fires while it is pushed, a tappable weapon row at the bottom and pause / detonate
 //! buttons. All positions are window pixels.
 //!
-//! The sticks float: a finger landing anywhere in the left half starts the move stick there, anywhere
-//! in the right half the aim stick. A quick tap on the right half fires once without changing the aim
+//! A finger landing on a drawn stick uses it as it is (touching its edge pushes it at once); a finger
+//! landing elsewhere in the left half starts the move stick there, elsewhere in the right half the
+//! aim stick. A quick tap on the right half fires once without changing the aim
 //! (handy for barrels and mines).
 //!
 //! Whichever input was used last wins: a touch turns the controls on, a key press or mouse movement
@@ -193,13 +194,18 @@ impl TouchControls {
             }
             return;
         }
-        let stick = Some(Stick { id, origin: p, pos: p, started: now, left_dead_zone: false });
+        // inside the drawn stick: it stays put, so touching its edge moves at once; elsewhere it
+        // floats and starts under the finger
+        let stick = |home: Vec2| {
+            let origin = if p.distance(home) <= layout.radius { home } else { p };
+            Some(Stick { id, origin, pos: p, started: now, left_dead_zone: false })
+        };
         if p.x < layout.width / 2.0 {
             if self.move_stick.is_none() {
-                self.move_stick = stick;
+                self.move_stick = stick(layout.move_home);
             }
         } else if self.aim_stick.is_none() {
-            self.aim_stick = stick;
+            self.aim_stick = stick(layout.aim_home);
         }
     }
 
@@ -302,6 +308,20 @@ mod tests {
     fn sticks_go_in_the_side_bars_on_a_landscape_phone() {
         let l = layout();
         assert!(l.move_home.x + l.radius < 450.0 && l.aim_home.x - l.radius > 1890.0);
+    }
+
+    #[test]
+    fn touching_the_edge_of_a_drawn_stick_moves_at_once() {
+        let l = layout();
+        let p = l.move_home + vec2(l.radius * 0.8, 0.0);
+        let mut c = TouchControls::default();
+        c.update(&[touch(1, TouchPhase::Started, p.x, p.y)], &l, 0.0, false);
+        assert_eq!(c.move_buttons(l.radius), btn::RIGHT, "no drag needed");
+        // outside the drawn stick it floats: the same touch doesn't move yet
+        let q = l.move_home + vec2(0.0, -l.radius * 1.5);
+        let mut c = TouchControls::default();
+        c.update(&[touch(1, TouchPhase::Started, q.x, q.y)], &l, 0.0, false);
+        assert_eq!(c.move_buttons(l.radius), 0);
     }
 
     #[test]

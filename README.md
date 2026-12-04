@@ -51,6 +51,11 @@ release, and power follows the cursor distance) · right click detonates charge 
 On phones and tablets (landscape): left thumb moves, right thumb aims and fires while pushed (a quick tap
 fires once, grenades throw on release), tap a weapon at the bottom to switch, `DET` detonates charge packs.
 
+> **Work in progress (branch `touch-controls`):** the touch controls work, but don't feel good yet.
+> Tested on a Pixel 7: the move stick still sometimes doesn't react to the thumb (not caused by
+> Android's edge gestures, as far as tested). Until it feels as good as touch controls can on a phone,
+> this branch won't be merged into `main` or the `deploy` branch, and no PR is opened.
+
 ## Verify
 
 ```bash
