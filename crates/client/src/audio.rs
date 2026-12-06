@@ -38,15 +38,18 @@ struct Spec {
 fn spec(s: Sfx, variant: u8) -> Option<Spec> {
     let v = variant as f32;
     Some(match s {
-        Sfx::Pistol => Spec { dur: 0.12, noise: 0.7, f0: 900.0, f1: 200.0, decay: 30.0, lp: 0.5, square: true, vol: 0.5 },
-        Sfx::Uzi => Spec { dur: 0.08, noise: 0.8, f0: 1100.0, f1: 300.0, decay: 45.0, lp: 0.6, square: true, vol: 0.4 },
-        Sfx::Shotgun => Spec { dur: 0.3, noise: 0.95, f0: 300.0, f1: 60.0, decay: 12.0, lp: 0.35, square: false, vol: 0.7 },
-        Sfx::Railgun => Spec { dur: 0.45, noise: 0.15, f0: 2400.0, f1: 120.0, decay: 7.0, lp: 0.9, square: false, vol: 0.5 },
-        Sfx::Rocket => Spec { dur: 0.5, noise: 0.9, f0: 200.0, f1: 500.0, decay: 5.0, lp: 0.25, square: false, vol: 0.5 },
+        // weapons and explosions: `vol` above 1 is fine, a filtered noise burst peaks far below
+        // it (`synth_never_clips` checks the headroom); ~8 dB up from the first tuning (railgun
+        // ~5 dB), so they hold their own against the recorded voices
+        Sfx::Pistol => Spec { dur: 0.12, noise: 0.7, f0: 900.0, f1: 200.0, decay: 30.0, lp: 0.5, square: true, vol: 1.25 },
+        Sfx::Uzi => Spec { dur: 0.08, noise: 0.8, f0: 1100.0, f1: 300.0, decay: 45.0, lp: 0.6, square: true, vol: 1.0 },
+        Sfx::Shotgun => Spec { dur: 0.3, noise: 0.95, f0: 300.0, f1: 60.0, decay: 12.0, lp: 0.35, square: false, vol: 1.75 },
+        Sfx::Railgun => Spec { dur: 0.45, noise: 0.15, f0: 2400.0, f1: 120.0, decay: 7.0, lp: 0.9, square: false, vol: 0.9 },
+        Sfx::Rocket => Spec { dur: 0.5, noise: 0.9, f0: 200.0, f1: 500.0, decay: 5.0, lp: 0.25, square: false, vol: 1.25 },
         Sfx::PlaceBarrel => Spec { dur: 0.15, noise: 0.3, f0: 140.0, f1: 90.0, decay: 20.0, lp: 0.3, square: false, vol: 0.6 },
         Sfx::PlaceMine => Spec { dur: 0.1, noise: 0.1, f0: 1500.0, f1: 1500.0, decay: 25.0, lp: 0.9, square: true, vol: 0.35 },
         Sfx::Arm => Spec { dur: 0.25, noise: 0.0, f0: 1800.0, f1: 2600.0, decay: 6.0, lp: 0.9, square: true, vol: 0.3 },
-        Sfx::Explosion => Spec { dur: 1.1, noise: 1.0, f0: 80.0, f1: 30.0, decay: 3.5, lp: 0.12 + v * 0.02, square: false, vol: 0.9 },
+        Sfx::Explosion => Spec { dur: 1.1, noise: 1.0, f0: 80.0, f1: 30.0, decay: 3.5, lp: 0.12 + v * 0.02, square: false, vol: 2.25 },
         Sfx::HitWall => Spec { dur: 0.07, noise: 0.9, f0: 2000.0 + v * 400.0, f1: 800.0, decay: 60.0, lp: 0.7, square: false, vol: 0.25 },
         Sfx::GrenadeBounce => Spec { dur: 0.08, noise: 0.2, f0: 700.0, f1: 500.0, decay: 40.0, lp: 0.6, square: false, vol: 0.3 },
         Sfx::Pickup => Spec { dur: 0.25, noise: 0.0, f0: 600.0, f1: 1400.0, decay: 8.0, lp: 0.9, square: true, vol: 0.35 },
@@ -149,8 +152,12 @@ fn variants(s: Sfx) -> u8 {
     samples(s).map_or(3, |v| v.len() as u8)
 }
 
-/// Volume of a recording relative to the synthesised effects (the takes are normalised to the
-/// same loudness by the script).
+/// All recordings together, against the synthesised effects (≈ −3 dB). Turning a recording down
+/// costs nothing: the gain is applied in floating point when it plays.
+const VOICES: f32 = 0.7;
+
+/// Volume of a recording relative to the others (the takes are normalised to the same loudness by
+/// the script); `VOICES` sets them all against the synthesised effects.
 fn sample_gain(s: Sfx) -> f32 {
     match s {
         Sfx::ZombieHurt | Sfx::ZombieDeath | Sfx::CreatureHurt => 0.5,
@@ -359,7 +366,7 @@ impl Audio {
                 return;
             }
             self.last.insert(s, v);
-            (v, volume * sample_gain(s))
+            (v, volume * sample_gain(s) * VOICES)
         } else {
             (variant % 3, volume)
         };
@@ -442,5 +449,18 @@ mod tests {
         assert!(!v.start(Sfx::ZombieBite, 0.5, 1.0, 1));
         assert!(v.start(Sfx::ZombieHurt, 0.5, 1.0, 1), "other sounds are counted apart");
         assert!(v.start(Sfx::ZombieBite, 1.0, 1.0, 1));
+    }
+
+    #[test]
+    fn synth_never_clips() {
+        for (i, &s) in ALL_SFX.iter().enumerate() {
+            for v in 0..3u8 {
+                let Some(sp) = spec(s, v) else { continue };
+                let bytes = render(&sp, 0x9E37_79B9u32.wrapping_mul(i as u32 * 3 + v as u32 + 1));
+                let peak = bytes[44..].as_chunks::<2>().0.iter().map(|&c| i16::from_le_bytes(c).unsigned_abs()).max().unwrap_or(0);
+                // ≈ −1 dBFS: keeps the wave from hitting the clamp in `render`
+                assert!(peak < 29000, "{s:?} v{v} clips: peak {peak}");
+            }
+        }
     }
 }
