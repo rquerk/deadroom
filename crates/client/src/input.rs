@@ -1,7 +1,7 @@
 //! Keyboard/mouse/gamepad sampling into per-tick `InputFrame`s, and the screen → world
 //! unprojection of the mouse onto the aim plane (SPEC §2.3).
 
-use crate::gamepad::{Gamepad, PadState, aim_point};
+use crate::gamepad::{AIM_DIST, Gamepad, PadState, aim_point, grenade_dist};
 use crate::platform::Pads;
 use macroquad::prelude::*;
 use sim::consts::{AIM_PLANE_Z, CELL_PX, PROJ_K};
@@ -73,13 +73,16 @@ pub struct Sampler {
     /// Whoever was touched last aims: the gamepad (right stick direction) or the mouse.
     pub using_pad: bool,
     last_mouse: Vec2,
+    /// The grenade is the selected weapon (set by the session from the snapshot): RT charges the
+    /// throw distance.
+    pub grenade: bool,
 }
 
 impl Sampler {
     /// Call every rendered frame.
     pub fn poll(&mut self) {
         // read the gamepads even when disabled, so a button held over a menu is no press later
-        let pf = self.pad.update(PadState::merge(&self.pads.read()));
+        let pf = self.pad.update(PadState::merge(&self.pads.read()), get_time());
         if !self.enabled {
             self.pad_held = 0;
             return;
@@ -148,9 +151,14 @@ impl Sampler {
         std::mem::take(&mut self.pause)
     }
 
-    /// Gamepad aim point for a player at `p`, or `None` while the mouse aims.
+    /// Gamepad aim point for a player at `p`, or `None` while the mouse aims. With the grenade
+    /// selected and RT held, it moves out with the charge: where the grenade will land.
     pub fn pad_aim(&self, p: V3) -> Option<V3> {
-        self.using_pad.then(|| aim_point(p, self.pad.aim))
+        let dist = match self.pad.charge() {
+            Some(secs) if self.grenade => grenade_dist(secs),
+            _ => AIM_DIST,
+        };
+        self.using_pad.then(|| aim_point(p, self.pad.aim, dist))
     }
 
     /// Build the frame for the next simulation tick (consumes edges). `aim_world` is the mouse's
@@ -179,7 +187,8 @@ impl Sampler {
         if std::mem::take(&mut self.pressed) {
             b |= btn::FIRE_PRESSED | btn::FIRE_HELD;
         }
-        if std::mem::take(&mut self.released) {
+        let releasing = std::mem::take(&mut self.released);
+        if releasing {
             b |= btn::FIRE_RELEASED;
         }
         if std::mem::take(&mut self.detonate) {
@@ -193,6 +202,9 @@ impl Sampler {
             }
             None => (0.0, 4.0),
         };
+        if releasing {
+            self.pad.throw_sent();
+        }
         self.seq = self.seq.wrapping_add(1);
         InputFrame {
             seq: self.seq,

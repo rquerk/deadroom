@@ -54,8 +54,8 @@ release, and power follows the cursor distance) · right click detonates charge 
 `1`–`0`, mouse wheel or `Q`/`E` to switch weapons · `P`/`Esc` to pause.
 
 Gamepad (Xbox names, PlayStation in brackets): left stick or d-pad to move · right stick to aim
-(direction only: the crosshair stays 6 cells away, which is also where grenades land) · `RT` (`R2`)
-to fire · `LB`/`RB` (`L1`/`R1`) for the previous/next weapon · `A` (`✕`) detonates charge packs ·
+(direction only: the crosshair stays 6 cells away) · `RT` (`R2`) to fire; with grenades, hold it
+longer to throw further, or tap it to drop one just ahead (the crosshair shows where it lands) · `LB`/`RB` (`L1`/`R1`) for the previous/next weapon · `A` (`✕`) detonates charge packs ·
 `Start` (`Options`) to pause. Menus still use the mouse. The gamepad takes over as soon as it is
 touched, and moving the mouse hands aiming back. In the browser, press a gamepad button once after
 the page has loaded (browsers only report gamepads after that).

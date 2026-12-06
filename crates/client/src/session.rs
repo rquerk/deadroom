@@ -187,6 +187,7 @@ impl Session {
     pub fn update(&mut self, dt: f64, sampler: &mut Sampler, lb: &Letterbox, net: Option<&mut NetClient>) {
         let mouse = lb.mouse();
         self.aim_world = unproject(mouse, self.cam);
+        sampler.grenade = self.cur.players[self.my_slot as usize].as_ref().is_some_and(|p| p.current == sim::weapons::WeaponId::Grenade as u8);
         sampler.poll();
         let toggle_pause = sampler.take_pause() | is_key_pressed(KeyCode::P) | is_key_pressed(KeyCode::Escape);
         if let Backend::Solo(w) = &mut self.backend
