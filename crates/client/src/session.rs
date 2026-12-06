@@ -188,7 +188,7 @@ impl Session {
         let mouse = lb.mouse();
         self.aim_world = unproject(mouse, self.cam);
         sampler.poll();
-        let toggle_pause = is_key_pressed(KeyCode::P) || is_key_pressed(KeyCode::Escape);
+        let toggle_pause = sampler.take_pause() | is_key_pressed(KeyCode::P) | is_key_pressed(KeyCode::Escape);
         if let Backend::Solo(w) = &mut self.backend
             && toggle_pause
             && w.result.is_none()

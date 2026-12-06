@@ -1,6 +1,8 @@
-//! Keyboard/mouse sampling into per-tick `InputFrame`s, and the screen → world unprojection of
-//! the mouse onto the aim plane (SPEC §2.3).
+//! Keyboard/mouse/gamepad sampling into per-tick `InputFrame`s, and the screen → world
+//! unprojection of the mouse onto the aim plane (SPEC §2.3).
 
+use crate::gamepad::{Gamepad, PadState, aim_point};
+use crate::platform::Pads;
 use macroquad::prelude::*;
 use sim::consts::{AIM_PLANE_Z, CELL_PX, PROJ_K};
 use sim::input::{InputFrame, WeaponCmd, btn};
@@ -63,14 +65,44 @@ pub struct Sampler {
     weapon: WeaponCmd,
     seq: u32,
     pub enabled: bool,
+    pads: Pads,
+    pad: Gamepad,
+    /// Movement and fire buttons the gamepad holds down (`btn` bits).
+    pad_held: u8,
+    pause: bool,
+    /// Whoever was touched last aims: the gamepad (right stick direction) or the mouse.
+    pub using_pad: bool,
+    last_mouse: Vec2,
 }
 
 impl Sampler {
     /// Call every rendered frame.
     pub fn poll(&mut self) {
+        // read the gamepads even when disabled, so a button held over a menu is no press later
+        let pf = self.pad.update(PadState::merge(&self.pads.read()));
         if !self.enabled {
+            self.pad_held = 0;
             return;
         }
+        self.pad_held = pf.held;
+        self.pressed |= pf.fire_pressed;
+        self.released |= pf.fire_released;
+        self.detonate |= pf.detonate;
+        self.pause |= pf.pause;
+        if pf.prev {
+            self.weapon = WeaponCmd::Prev;
+        }
+        if pf.next {
+            self.weapon = WeaponCmd::Next;
+        }
+        let (mx, my) = mouse_position();
+        let mouse = vec2(mx, my);
+        if pf.active {
+            self.using_pad = true;
+        } else if mouse.distance(self.last_mouse) > 2.0 || is_mouse_button_pressed(MouseButton::Left) || is_mouse_button_pressed(MouseButton::Right) {
+            self.using_pad = false;
+        }
+        self.last_mouse = mouse;
         if is_mouse_button_pressed(MouseButton::Left) {
             self.pressed = true;
         }
@@ -111,10 +143,23 @@ impl Sampler {
         }
     }
 
-    /// Build the frame for the next simulation tick (consumes edges).
+    /// Start was pressed since the last call (pause toggle).
+    pub fn take_pause(&mut self) -> bool {
+        std::mem::take(&mut self.pause)
+    }
+
+    /// Gamepad aim point for a player at `p`, or `None` while the mouse aims.
+    pub fn pad_aim(&self, p: V3) -> Option<V3> {
+        self.using_pad.then(|| aim_point(p, self.pad.aim))
+    }
+
+    /// Build the frame for the next simulation tick (consumes edges). `aim_world` is the mouse's
+    /// aim point; it is ignored while the gamepad aims.
     pub fn frame(&mut self, player: Option<V3>, aim_world: V3) -> InputFrame {
+        let aim_world = player.and_then(|p| self.pad_aim(p)).unwrap_or(aim_world);
         let mut b = 0u8;
         if self.enabled {
+            b |= self.pad_held;
             if is_key_down(KeyCode::W) || is_key_down(KeyCode::Up) {
                 b |= btn::UP;
             }

@@ -1,5 +1,6 @@
-//! Platform services: WebSocket transport, clipboard, page URL. Browser builds go through the
-//! `net_bridge.js` miniquad plugin; native builds use tungstenite on a background thread.
+//! Platform services: WebSocket transport, clipboard, page URL, gamepads. Browser builds go through
+//! the `net_bridge.js` miniquad plugin; native builds use tungstenite on a background thread and
+//! gilrs.
 
 #[cfg(target_arch = "wasm32")]
 mod imp {
@@ -211,3 +212,100 @@ pub enum SockState {
 }
 
 pub use imp::*;
+
+/// Gamepads, read once per frame. Browser: the Gamepad API through `dg_gamepads` in
+/// `net_bridge.js` (gilrs would need wasm-bindgen, which macroquad's JS loader doesn't provide).
+/// Desktop: gilrs.
+pub struct Pads {
+    #[cfg(not(target_arch = "wasm32"))]
+    gilrs: Option<gilrs::Gilrs>,
+}
+
+impl Default for Pads {
+    fn default() -> Pads {
+        Pads {
+            #[cfg(not(target_arch = "wasm32"))]
+            gilrs: gilrs::Gilrs::new().ok(),
+        }
+    }
+}
+
+#[cfg(target_arch = "wasm32")]
+impl Pads {
+    /// `dg_gamepads` writes 6 floats per gamepad: index, left x/y, right x/y (y down) and the held
+    /// buttons as a bit mask in "standard gamepad" order. Browsers only list a gamepad after one of
+    /// its buttons was pressed while the page is open.
+    pub fn read(&mut self) -> Vec<crate::gamepad::PadState> {
+        #[link(wasm_import_module = "env")]
+        unsafe extern "C" {
+            fn dg_gamepads(ptr: *mut f32, max: u32) -> u32;
+        }
+        const MAX: usize = 4;
+        let mut buf = [0f32; MAX * 6];
+        let n = unsafe { dg_gamepads(buf.as_mut_ptr(), MAX as u32) } as usize;
+        buf.chunks(6)
+            .take(n.min(MAX))
+            .map(|c| crate::gamepad::PadState {
+                left: macroquad::math::vec2(c[1], c[2]),
+                right: macroquad::math::vec2(c[3], c[4]),
+                held: c[5] as u32,
+                pressed: 0,
+            })
+            .collect()
+    }
+}
+
+#[cfg(not(target_arch = "wasm32"))]
+impl Pads {
+    /// gilrs' events must be drained every frame anyway to update its state; the press events
+    /// also catch taps shorter than a frame.
+    pub fn read(&mut self) -> Vec<crate::gamepad::PadState> {
+        use gilrs::{Axis, EventType};
+        let Some(g) = &mut self.gilrs else { return Vec::new() };
+        let mut pressed: Vec<(gilrs::GamepadId, u32)> = Vec::new();
+        while let Some(ev) = g.next_event() {
+            if let EventType::ButtonPressed(b, _) = ev.event {
+                pressed.push((ev.id, gilrs_bit(b)));
+            }
+        }
+        g.gamepads()
+            .filter(|(_, gp)| gp.is_connected())
+            .map(|(id, gp)| crate::gamepad::PadState {
+                left: macroquad::math::vec2(gp.value(Axis::LeftStickX), -gp.value(Axis::LeftStickY)),
+                right: macroquad::math::vec2(gp.value(Axis::RightStickX), -gp.value(Axis::RightStickY)),
+                held: GILRS_BUTTONS.iter().filter(|b| gp.is_pressed(**b)).fold(0, |m, b| m | gilrs_bit(*b)),
+                pressed: pressed.iter().filter(|(i, _)| *i == id).fold(0, |m, (_, b)| m | b),
+            })
+            .collect()
+    }
+}
+
+#[cfg(not(target_arch = "wasm32"))]
+const GILRS_BUTTONS: [gilrs::Button; 14] = {
+    use gilrs::Button::*;
+    [South, East, West, North, LeftTrigger, RightTrigger, LeftTrigger2, RightTrigger2, Select, Start, DPadUp, DPadDown, DPadLeft, DPadRight]
+};
+
+/// gilrs calls the bumpers LeftTrigger/RightTrigger and the triggers LeftTrigger2/RightTrigger2.
+#[cfg(not(target_arch = "wasm32"))]
+fn gilrs_bit(b: gilrs::Button) -> u32 {
+    use crate::gamepad::pad_btn::*;
+    use gilrs::Button;
+    match b {
+        Button::South => SOUTH,
+        Button::East => EAST,
+        Button::West => WEST,
+        Button::North => NORTH,
+        Button::LeftTrigger => LB,
+        Button::RightTrigger => RB,
+        Button::LeftTrigger2 => LT,
+        Button::RightTrigger2 => RT,
+        Button::Select => SELECT,
+        Button::Start => START,
+        Button::DPadUp => UP,
+        Button::DPadDown => DOWN,
+        Button::DPadLeft => LEFT,
+        Button::DPadRight => RIGHT,
+        _ => 0,
+    }
+}

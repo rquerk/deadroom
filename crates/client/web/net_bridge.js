@@ -1,4 +1,4 @@
-// miniquad plugin: browser WebSocket transport, clipboard and page URL helpers for the client.
+// miniquad plugin: browser WebSocket transport, clipboard, page URL helpers and gamepads for the client.
 // Loaded after mq_js_bundle.js; functions are exposed to Rust as `extern "C"` imports (env.dg_*).
 (function () {
   "use strict";
@@ -91,6 +91,27 @@
     window.history.replaceState(null, "", u.toString());
   }
 
+  // Gamepads: 6 floats per gamepad into wasm memory: index, left x/y, right x/y (y down), held
+  // buttons as bits (bit b = button b of the "standard" layout: A B X Y, LB RB LT RT, Back Start,
+  // sticks, d-pad up/down/left/right). Read by `Pads::read` in platform.rs.
+  function dg_gamepads(ptr, max) {
+    var pads = navigator.getGamepads ? navigator.getGamepads() : [];
+    var out = new Float32Array(wasm_memory.buffer, ptr, max * 6);
+    var n = 0;
+    for (var i = 0; i < pads.length && n < max; i++) {
+      var p = pads[i];
+      if (!p || !p.connected) continue;
+      var held = 0;
+      for (var b = 0; b < p.buttons.length && b < 16; b++) {
+        if (p.buttons[b].pressed) held |= 1 << b;
+      }
+      var a = p.axes;
+      out.set([p.index, a[0] || 0, a[1] || 0, a[2] || 0, a[3] || 0, held], n * 6);
+      n++;
+    }
+    return n;
+  }
+
   miniquad_add_plugin({
     register_plugin: function (importObject) {
       importObject.env.dg_ws_open = dg_ws_open;
@@ -102,6 +123,7 @@
       importObject.env.dg_clipboard_write = dg_clipboard_write;
       importObject.env.dg_location = dg_location;
       importObject.env.dg_set_room = dg_set_room;
+      importObject.env.dg_gamepads = dg_gamepads;
     },
     version: 1,
     name: "deadgrid_net",
