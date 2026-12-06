@@ -72,7 +72,9 @@ pub const GRENADE_LIFE: i32 = 60;
 pub const GRENADE_Z: f64 = 40.0 / 32.0;
 pub const GRENADE_GRAVITY: f64 = 0.06;
 pub const GRENADE_RADIUS: f64 = 0.1;
-pub const GRENADE_POWER_MIN: f64 = 0.25;
+/// REMAKE: the original's minimum is 0.25 (≈ 3.3 cells, outside the 2.25-cell blast); 0.1 (≈ 1.1 cells)
+/// lets a grenade be dropped just ahead, inside its own blast radius.
+pub const GRENADE_POWER_MIN: f64 = 0.1;
 pub const GRENADE_POWER_MAX: f64 = 0.75;
 pub const CLUSTER_LIFE_MIN: i32 = 16;
 pub const CLUSTER_LIFE_RAND: u32 = 8;

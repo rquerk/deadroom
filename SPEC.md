@@ -352,7 +352,7 @@ online high-score submission, the 2007 site lock (all rooms were date-unlocked a
 | detonate charge packs | left click again (parity) — also right mouse button as a shortcut |
 | select weapon | `1`–`9`, `0` (parity order), mouse wheel, `Q` previous / `E` next (skips locked/empty, as original) |
 | pause | `P` / `Esc` (online: pauses for both players, host-only toggle) |
-| gamepad | left stick / d-pad move (stick snapped to the same 8 directions), right stick aims (direction only, kept when released; the aim point sits `gamepad::AIM_DIST` = 6 cells from the player, so grenades always land there), `RT` fire, `LB`/`RB` previous/next weapon, `A` detonate, `Start` pause; menus stay mouse-driven. Whatever was touched last aims: a pushed stick or pressed button switches to the gamepad, moving or clicking the mouse switches back. Read with gilrs natively and the browser Gamepad API (`dg_gamepads` in `net_bridge.js`) on the web; several pads act as one |
+| gamepad | left stick / d-pad move (stick snapped to the same 8 directions), right stick aims (direction only, kept when released; the aim point sits `gamepad::AIM_DIST` = 6 cells from the player), `RT` fire (grenades: the aim distance grows with the RT hold time, `gamepad::grenade_dist`: a tap under 0.15 s drops the grenade ≈ 1 cell ahead, inside its own blast, a full second more throws it the longest distance; the crosshair moves out with the charge), `LB`/`RB` previous/next weapon, `A` detonate, `Start` pause; menus stay mouse-driven. Whatever was touched last aims: a pushed stick or pressed button switches to the gamepad, moving or clicking the mouse switches back. Read with gilrs natively and the browser Gamepad API (`dg_gamepads` in `net_bridge.js`) on the web; several pads act as one |
 
 ### 2.2 Aim model
 - The input carries a continuous **aim angle** θ (16-bit, 2π/65536 resolution) and an **aim distance**
@@ -362,8 +362,8 @@ online high-score submission, the 2007 site lock (all rooms were date-unlocked a
   original muzzle offset lived in art data). Shot direction = θ, so the 8-way snapping of the original is
   replaced by 360° fire. Shotgun pellet fan is centred on θ; placement weapons use the cell containing `m`.
 - **Grenade power from the cursor** (replaces "seconds held", which depended on wall-clock time): the sim
-  pre-computes the open-floor travel distance table `dist(power)` for power ∈ [0.25, 0.75] using the
-  ported grenade physics, and the throw uses `power = clamp(dist⁻¹(aim_distance), 0.25, 0.75)`, so the
+  pre-computes the open-floor travel distance table `dist(power)` for power ∈ [0.1, 0.75] using the
+  ported grenade physics, and the throw uses `power = clamp(dist⁻¹(aim_distance), 0.1, 0.75)`, so the
   grenade lands near the crosshair's ground marker.
 - AI is unchanged (zombies/devils remain 8-way creatures).
 
@@ -669,7 +669,7 @@ player (no stereo panning). Zombie ambience follows the original's on-screen-cou
 |---|---|---|---|
 | 1 | 8-way aim = movement facing | 360° mouse aim independent of movement | requested modernisation |
 | 2 | arrow/WASD split keyboard, same machine | WASD + mouse per player, online | requested; mouse aim makes shared keyboard impractical |
-| 3 | grenade power = real seconds held | power from cursor distance (same [0.25, 0.75] range) | determinism + mouse UX |
+| 3 | grenade power = real seconds held, [0.25, 0.75] | power from cursor distance (gamepad: from the RT hold time, measured on the client), [0.1, 0.75] | determinism + mouse UX; the lower minimum (≈ 1.1 instead of 3.3 cells) allows dropping a grenade just ahead, inside its blast radius |
 | 4 | Deathmatch split screen 2×480×480 scaled 0.67 | each client full 640×480 view of own player | online, one screen per player |
 | 5 | Co-op shared midpoint camera | each client's camera follows its own player (smoothing as original); leash kept | online |
 | 6 | Flash `random()`, wall-clock BFS budget/staleness | seeded Pcg32, tick-based equivalents | determinism, testability |
@@ -725,7 +725,7 @@ Approved at review: all §8 recommendations (original presentation, server-autho
 | close codes | rejections close 1000; protocol violations (undecodable, > 1 KB, > 120 msg/s) close 1008 | |
 | remake constants | muzzle 0.55 forward / 0.12 right / z 0.75; fireball spawn `pos + dir·1.5r`, z 0.84; explosion lingers 8 ticks (keeps the cell occupied for placement like the original animation); player spawns face the map centre | the original kept these in art data |
 | native client | `ws://` only (no TLS); browser builds use `wss://` automatically on https origins | keeps native deps small |
-| gamepad | twin-stick bindings (§2.1), client-side only: the gamepad fills the same `InputFrame` (buttons, aim angle, aim distance = 6 cells) | the original had keyboard only; the 8-direction movement keeps the simulation unchanged |
+| gamepad | twin-stick bindings (§2.1), client-side only: the gamepad fills the same `InputFrame` (buttons, aim angle, aim distance = 6 cells, or the RT charge for grenades) | the original had keyboard only; the 8-direction movement keeps the simulation unchanged |
 | dev helpers | `?solo=<map>` (browser) / `--solo=<map>` (native) jumps straight into a solo game | screenshots / quick testing |
 
 Verification performed (Phase 4): `cargo test` (sim unit + integration, worker session tests,

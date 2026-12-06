@@ -152,3 +152,13 @@ fn coop_can_start_alone_and_partner_drops_in() {
     assert!((a.x - b.x).abs() <= 19.0 && (a.y - b.y).abs() <= 13.0, "dropped in within scope");
     assert_eq!(w.player_count, 2);
 }
+
+#[test]
+fn grenade_aim_distance_covers_a_drop_inside_the_blast_up_to_a_long_throw() {
+    let w = World::new(Settings::default(), &maps::load(0), 1);
+    let blast = sim::consts::explosion_radius(150.0);
+    assert_eq!(w.grenade_power_for(0.0), sim::consts::GRENADE_POWER_MIN);
+    assert!(w.grenade_power_for(1.1) < 0.12, "a drop ~1 cell ahead (blast radius {blast})");
+    assert!((w.grenade_power_for(8.4) - 0.5).abs() < 0.02);
+    assert_eq!(w.grenade_power_for(99.0), sim::consts::GRENADE_POWER_MAX);
+}
