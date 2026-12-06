@@ -4,7 +4,7 @@ A top-down 2.5D zombie-survival shooter in Rust. Its mechanics are reverse-engin
 2007 Flash game *Boxhead: 2Play Rooms*: weapon stats, combo-unlock progression, AI, wave formulas
 and the 25 Hz tick. It plays with mouse aiming and online multiplayer on Cloudflare Workers +
 Durable Objects. Presentation is original: procedural art, synthesized sound effects, recorded
-zombie voices and new maps. See
+voices (zombies, devils, players) and new maps. See
 `SPEC.md` for the full analysis and design.
 
 ## Layout
@@ -13,7 +13,7 @@ zombie voices and new maps. See
 |---|---|
 | `crates/sim` | deterministic headless simulation, map files, wire protocol, snapshot deltas (all unit-tested) |
 | `crates/client` | macroquad client (browser wasm + native): renderer, HUD, menus, lobby, prediction |
-| `crates/client/assets/sounds` | the zombie voices (moans, "brains", screams, bites): our own recordings, Ogg Vorbis, embedded in the binary |
+| `crates/client/assets/sounds` | the voices (zombie moans, "brains", screams, bites and deaths; devil hits and spits; player hits and deaths): our own recordings, Ogg Vorbis, embedded in the binary |
 | `crates/client/web` | `index.html` + `net_bridge.js` (miniquad plugin: WebSocket, clipboard, URL) |
 | `worker` | Cloudflare Worker + `Room` Durable Object (worker-rs), runs `sim` authoritatively |
 | `crates/netcheck` | native end-to-end check of the online protocol against a running worker |

@@ -1,5 +1,5 @@
 //! Sound effects. Most `Sfx` are synthesised at startup into a 16-bit mono WAV (noise bursts,
-//! pitched blips, thumps); the zombie voices are recordings (`SAMPLES`). All play through
+//! pitched blips, thumps); the voices of zombies, devils and players are recordings (`SAMPLES`). All play through
 //! macroquad's audio.
 
 use macroquad::audio::{PlaySoundParams, Sound, load_sound_from_bytes, play_sound};
@@ -50,20 +50,26 @@ fn spec(s: Sfx, variant: u8) -> Option<Spec> {
         Sfx::HitWall => Spec { dur: 0.07, noise: 0.9, f0: 2000.0 + v * 400.0, f1: 800.0, decay: 60.0, lp: 0.7, square: false, vol: 0.25 },
         Sfx::GrenadeBounce => Spec { dur: 0.08, noise: 0.2, f0: 700.0, f1: 500.0, decay: 40.0, lp: 0.6, square: false, vol: 0.3 },
         Sfx::Pickup => Spec { dur: 0.25, noise: 0.0, f0: 600.0, f1: 1400.0, decay: 8.0, lp: 0.9, square: true, vol: 0.35 },
-        Sfx::CreatureHurt => Spec { dur: 0.35, noise: 0.45, f0: 180.0 + v * 30.0, f1: 90.0, decay: 7.0, lp: 0.3, square: true, vol: 0.4 },
         Sfx::HitFloor => Spec { dur: 0.2, noise: 0.6, f0: 90.0, f1: 40.0, decay: 15.0, lp: 0.2, square: false, vol: 0.5 },
-        Sfx::PlayerScream => Spec { dur: 0.6, noise: 0.25, f0: 420.0, f1: 160.0, decay: 4.0, lp: 0.5, square: true, vol: 0.45 },
         Sfx::LevelUp => Spec { dur: 0.6, noise: 0.0, f0: 440.0, f1: 880.0, decay: 3.0, lp: 0.9, square: true, vol: 0.35 },
         Sfx::GameOver => Spec { dur: 1.4, noise: 0.1, f0: 300.0, f1: 70.0, decay: 1.8, lp: 0.6, square: true, vol: 0.45 },
         Sfx::Click => Spec { dur: 0.04, noise: 0.3, f0: 1200.0, f1: 1000.0, decay: 80.0, lp: 0.8, square: true, vol: 0.25 },
         Sfx::Empty => Spec { dur: 0.06, noise: 0.0, f0: 300.0, f1: 250.0, decay: 50.0, lp: 0.8, square: true, vol: 0.25 },
-        Sfx::ZombieMoan | Sfx::ZombieBrains | Sfx::ZombieHurt | Sfx::ZombieBite => return None,
+        Sfx::ZombieMoan
+        | Sfx::ZombieBrains
+        | Sfx::ZombieHurt
+        | Sfx::ZombieBite
+        | Sfx::ZombieDeath
+        | Sfx::CreatureHurt
+        | Sfx::DevilSpit
+        | Sfx::PlayerScream
+        | Sfx::PlayerDeath => return None,
     })
 }
 
-/// Recorded zombie voices (raw takes → `scripts/process-sounds.sh`), Ogg Vorbis mono, embedded
-/// in the binary. Each recording is one variant of its sound.
-const SAMPLES: [(Sfx, &[&[u8]]); 4] = [
+/// Recorded voices of zombies, devils and players (raw takes → `scripts/process-sounds.sh`), Ogg
+/// Vorbis mono, embedded in the binary. Each recording is one variant of its sound.
+const SAMPLES: [(Sfx, &[&[u8]]); 9] = [
     (
         Sfx::ZombieMoan,
         &[
@@ -88,6 +94,50 @@ const SAMPLES: [(Sfx, &[&[u8]]); 4] = [
             include_bytes!("../assets/sounds/zombie_bite_3.ogg"),
         ],
     ),
+    (
+        Sfx::ZombieDeath,
+        &[
+            include_bytes!("../assets/sounds/zombie_death_1.ogg"),
+            include_bytes!("../assets/sounds/zombie_death_2.ogg"),
+            include_bytes!("../assets/sounds/zombie_death_3.ogg"),
+            include_bytes!("../assets/sounds/zombie_death_4.ogg"),
+        ],
+    ),
+    (
+        Sfx::CreatureHurt,
+        &[
+            include_bytes!("../assets/sounds/devil_hurt_1.ogg"),
+            include_bytes!("../assets/sounds/devil_hurt_2.ogg"),
+            include_bytes!("../assets/sounds/devil_hurt_3.ogg"),
+            include_bytes!("../assets/sounds/devil_hurt_4.ogg"),
+        ],
+    ),
+    (
+        Sfx::DevilSpit,
+        &[
+            include_bytes!("../assets/sounds/devil_spit_1.ogg"),
+            include_bytes!("../assets/sounds/devil_spit_2.ogg"),
+            include_bytes!("../assets/sounds/devil_spit_3.ogg"),
+        ],
+    ),
+    (
+        Sfx::PlayerScream,
+        &[
+            include_bytes!("../assets/sounds/player_hurt_1.ogg"),
+            include_bytes!("../assets/sounds/player_hurt_2.ogg"),
+            include_bytes!("../assets/sounds/player_hurt_3.ogg"),
+            include_bytes!("../assets/sounds/player_hurt_4.ogg"),
+        ],
+    ),
+    (
+        Sfx::PlayerDeath,
+        &[
+            include_bytes!("../assets/sounds/player_death_1.ogg"),
+            include_bytes!("../assets/sounds/player_death_2.ogg"),
+            include_bytes!("../assets/sounds/player_death_3.ogg"),
+            include_bytes!("../assets/sounds/player_death_4.ogg"),
+        ],
+    ),
 ];
 
 fn samples(s: Sfx) -> Option<&'static [&'static [u8]]> {
@@ -103,18 +153,23 @@ fn variants(s: Sfx) -> u8 {
 /// same loudness by the script).
 fn sample_gain(s: Sfx) -> f32 {
     match s {
-        Sfx::ZombieHurt => 0.5,
+        Sfx::ZombieHurt | Sfx::ZombieDeath | Sfx::CreatureHurt => 0.5,
+        Sfx::DevilSpit => 0.6,
+        Sfx::PlayerScream => 0.6,
         Sfx::ZombieBite => 0.8,
+        Sfx::PlayerDeath => 0.9,
         _ => 1.0,
     }
 }
 
-/// At most this many of one recorded sound at once, so a crowd under fire or a zombie chewing on
-/// a player does not stack into noise. The ambience limits its moans itself (`ambience.rs`).
+/// At most this many of one recorded sound at once, so a crowd under fire, an explosion killing
+/// ten zombies or a zombie chewing on a player does not stack into noise. The ambience limits its
+/// moans itself (`ambience.rs`).
 fn max_overlap(s: Sfx) -> usize {
     match s {
-        Sfx::ZombieHurt => 2,
-        Sfx::ZombieBite => 1,
+        Sfx::ZombieHurt | Sfx::ZombieDeath | Sfx::CreatureHurt | Sfx::DevilSpit => 2,
+        Sfx::ZombieBite | Sfx::PlayerScream => 1,
+        Sfx::PlayerDeath => 2,
         _ => usize::MAX,
     }
 }
@@ -199,7 +254,7 @@ fn wav(pcm: &[i16]) -> Vec<u8> {
     v
 }
 
-pub const ALL_SFX: [Sfx; 23] = [
+pub const ALL_SFX: [Sfx; 26] = [
     Sfx::Pistol,
     Sfx::Uzi,
     Sfx::Shotgun,
@@ -223,6 +278,9 @@ pub const ALL_SFX: [Sfx; 23] = [
     Sfx::ZombieHurt,
     Sfx::ZombieBite,
     Sfx::ZombieBrains,
+    Sfx::ZombieDeath,
+    Sfx::PlayerDeath,
+    Sfx::DevilSpit,
 ];
 
 pub struct Audio {
@@ -353,7 +411,7 @@ mod tests {
             for (i, ogg) in takes.iter().enumerate() {
                 assert_eq!(&ogg[0..4], b"OggS", "{s:?} {i}");
                 let secs = ogg_secs(ogg);
-                assert!((0.5..3.0).contains(&secs), "{s:?} {i}: {secs:.2} s");
+                assert!((0.2..3.0).contains(&secs), "{s:?} {i}: {secs:.2} s");
             }
         }
     }

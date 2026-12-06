@@ -14,11 +14,13 @@ fn cr(t: &mut Thing) -> &mut Creature {
 }
 
 /// The sound of a creature being hit or dying.
-fn hurt_sfx(is_player: bool, devil: bool) -> Sfx {
-    match (is_player, devil) {
-        (true, _) => Sfx::PlayerScream,
-        (false, true) => Sfx::CreatureHurt,
-        (false, false) => Sfx::ZombieHurt,
+fn hurt_sfx(is_player: bool, devil: bool, dying: bool) -> Sfx {
+    match (is_player, devil, dying) {
+        (true, _, false) => Sfx::PlayerScream,
+        (true, _, true) => Sfx::PlayerDeath,
+        (false, true, _) => Sfx::CreatureHurt,
+        (false, false, false) => Sfx::ZombieHurt,
+        (false, false, true) => Sfx::ZombieDeath,
     }
 }
 
@@ -169,10 +171,9 @@ impl World {
                 self.clear_collide_cell(t);
                 let v = self.rng.below(2);
                 cr(t).anim.set(if v == 0 { AnimKind::Hit1 } else { AnimKind::Hit2 });
-                self.sound(hurt_sfx(is_player, devil), pos);
+                self.sound(hurt_sfx(is_player, devil, false), pos);
                 if is_player && s == St::ZombieHit {
-                    // the client picks the variant: no rng draw, so the sim stays as it was
-                    self.ev(Event::Sound { sfx: Sfx::ZombieBite, x: pos.x as f32, y: pos.y as f32, variant: 0 });
+                    self.voice(Sfx::ZombieBite, pos);
                 }
                 if self.map.flags_at(pos) & flag::STATIC_IMPASSABLE != 0 {
                     cr(t).delta = V3::ZERO;
@@ -180,7 +181,7 @@ impl World {
             }
             St::Dying => {
                 let pos = t.pos;
-                self.sound(hurt_sfx(is_player, devil), pos);
+                self.sound(hurt_sfx(is_player, devil, true), pos);
                 self.clear_collide_cell(t);
                 t.flags &= !tflag::COLLIDABLE;
                 t.affect_flags = 0;
@@ -554,6 +555,7 @@ impl World {
             let mut p = t.pos.add(dir(aa).scale(r + r / 2.0));
             p.z = FIREBALL_Z;
             self.spawn_fireball(p, aa, t.gid, dmg, breaker);
+            self.voice(Sfx::DevilSpit, p);
             cr(t).fire_rate_count = 0;
         }
         if end {

@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Turn raw voice recordings into the game's zombie samples (crates/client/assets/sounds/):
+# Turn raw voice recordings into the game's voice samples (crates/client/assets/sounds/):
 # trim the silence at both ends, mono, cut rumble, even loudness, short fades, Ogg Vorbis 44.1 kHz.
 # Usage: scripts/process-sounds.sh RAW_DIR   (needs ffmpeg)
 set -euo pipefail
@@ -21,6 +21,25 @@ declare -A MAP=(
   [zombie_bite_1]=zombie_eating.ogg
   [zombie_bite_2]=zombie_eating_2.ogg
   [zombie_bite_3]=zombie_eating_4.ogg
+  [zombie_death_1]=zombie_death.ogg
+  [zombie_death_2]=zombie_death_2.ogg
+  [zombie_death_3]=zombie_death_3.ogg
+  [zombie_death_4]=zombie_death_4.ogg
+  [devil_hurt_1]=devil_hit_1.ogg
+  [devil_hurt_2]=devil_hit_2.ogg
+  [devil_hurt_3]=devil_hit_3.ogg
+  [devil_hurt_4]=devil_hit_4.ogg
+  [devil_spit_1]=devil_spit_4.ogg
+  [devil_spit_2]=devil_spit_5.ogg
+  [devil_spit_3]=devil_spit_6.ogg
+  [player_hurt_1]=player_hit_1.ogg
+  [player_hurt_2]=player_hit_2.ogg
+  [player_hurt_3]=player_hit_3.ogg
+  [player_hurt_4]=player_hit_4.ogg
+  [player_death_1]=player_death_1.ogg
+  [player_death_2]=player_death_2.ogg
+  [player_death_3]=player_death_3.ogg
+  [player_death_4]=player_death_4.ogg
 )
 
 TRIM="silenceremove=start_periods=1:start_threshold=-45dB:start_silence=0.05"

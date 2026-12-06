@@ -18,8 +18,10 @@ pub enum Sfx {
     HitWall,
     GrenadeBounce,
     Pickup,
+    /// A devil is hit or dies (zombies have `ZombieHurt`/`ZombieDeath`).
     CreatureHurt,
     HitFloor,
+    /// A player is hit (dying: `PlayerDeath`).
     PlayerScream,
     ZombieMoan,
     LevelUp,
@@ -27,12 +29,16 @@ pub enum Sfx {
     Click,
     Empty,
     // new variants go last so the wire numbers of the ones above stay the same
-    /// A zombie is hit or dies (devils keep `CreatureHurt`).
+    /// A zombie is hit (dying: `ZombieDeath`).
     ZombieHurt,
     /// A zombie hits a player.
     ZombieBite,
     /// Ambience only (played by the client, never emitted by the sim).
     ZombieBrains,
+    ZombieDeath,
+    PlayerDeath,
+    /// A devil spits a fireball.
+    DevilSpit,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]

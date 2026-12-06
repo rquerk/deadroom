@@ -321,6 +321,11 @@ impl World {
         let variant = self.rng.below(3) as u8;
         self.events.push(Event::Sound { sfx, x: p.x as f32, y: p.y as f32, variant });
     }
+    /// A recorded sound whose take the client picks: unlike `sound`, no rng draw, so adding one
+    /// leaves the simulation unchanged.
+    pub fn voice(&mut self, sfx: Sfx, p: V3) {
+        self.events.push(Event::Sound { sfx, x: p.x as f32, y: p.y as f32, variant: 0 });
+    }
     pub fn message(&mut self, text: impl Into<String>, color: MsgColor) {
         self.events.push(Event::Message { text: text.into(), color });
     }

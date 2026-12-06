@@ -43,7 +43,7 @@ music, level layouts or look**:
 - the 18 original rooms → analysed here for parity (sizes, densities, marker semantics) but **not
   shipped**; the remake ships original maps authored on the same 32-px grid with the same marker rules;
 - original samples → replaced by procedurally synthesized SFX (event list in §1.12) and, for the
-  zombie voices, new recordings made for this project (§5.3);
+  voices of zombies, devils and players, new recordings made for this project (§5.3);
 - `assets/original/` and `decompiled/` are local analysis artifacts derived from copyrighted material and
   should stay out of version control (`.gitignore`), and are never served by the Worker.
 
@@ -661,12 +661,16 @@ Labyrinth 48×40.
 
 ### 5.3 Audio
 A small synth (`audio.rs`) generates the §1.12 events at startup (noise bursts with envelopes, pitched
-square blips, filtered thumps); 3 variants per sound. The zombie voices are recordings instead
+square blips, filtered thumps); 3 variants per sound. The voices are recordings instead
 (`crates/client/assets/sounds/`, made by `scripts/process-sounds.sh`, embedded with `include_bytes!`):
-3 moans and 2 "brains" for the ambience, 2 screams when a zombie is hurt or dies (`Sfx::ZombieHurt`;
-devils keep the synthesized `CreatureHurt`), 3 bites when a zombie hits a player (`Sfx::ZombieBite`,
-on top of the player's scream). The client picks the take at random, never the same one twice in a
-row, and caps the overlap (2 screams, 1 bite at a time). Volume falls off with distance from the local
+- zombies: 3 moans and 2 "brains" for the ambience, 2 screams when hit (`Sfx::ZombieHurt`), 4 death
+  groans (`ZombieDeath`), 3 bites when a zombie hits a player (`ZombieBite`, on top of the player's cry);
+- devils: 4 cries when hit or dying (`CreatureHurt`), 3 spits when one throws a fireball (`DevilSpit`,
+  new: the original's fireball was silent);
+- players: 4 cries when hit (`PlayerScream`), 4 death screams (`PlayerDeath`).
+
+The client picks the take at random, never the same one twice in a row, and caps the overlap per
+sound (2 at a time for zombie/devil sounds and player deaths, 1 bite and 1 player cry). Volume falls off with distance from the local
 player (no stereo panning). Zombie ambience is driven by the on-screen zombie count, but with random
 gaps and at most 3 overlapping voices instead of the original's fixed timer; about one in six says
 "brains" instead of moaning (§9).
@@ -683,7 +687,7 @@ gaps and at most 3 overlapping voices instead of the original's fixed timer; abo
 | 6 | Flash `random()`, wall-clock BFS budget/staleness | seeded Pcg32, tick-based equivalents | determinism, testability |
 | 7 | number-key weapon select only in Single | in all modes; plus wheel/Q/E | each player has a keyboard |
 | 8 | pause: local | online: host-only, pauses both | shared world |
-| 9 | name, characters, art, sounds, 18 rooms | original title, characters, procedural art, synthesized SFX + newly recorded zombie voices, original maps | §0.3 |
+| 9 | name, characters, art, sounds, 18 rooms | original title, characters, procedural art, synthesized SFX + newly recorded voices, original maps | §0.3 |
 | 10 | online highscores (CMG), site lock, quality toggle, context menu | removed | defunct services / not needed |
 | 11 | unobtainable/stub weapons and dead code | not ported | §1.13 |
 
@@ -730,7 +734,7 @@ Approved at review: all §8 recommendations (original presentation, server-autho
 | absent players | a disconnected seat gets an idle input frame (no buttons, aim kept); a connected client with an empty jitter buffer gets `None` (repeat). The world pauses while nobody is connected | "stands idle" without replaying held keys |
 | jitter buffer | cap 4; if > 2 frames stay queued for 8 ticks the oldest two are merged (edges preserved) | bounds added latency after a stall |
 | zombie ambience | random gaps (average 6 s for one zombie on screen, shorter for more, at least 0.7 s), at most 1–3 overlapping moans depending on the count, random variant and volume (`client/src/ambience.rs`) | the original's fixed timer (every 0.2 s at 9+ zombies) stacks the moans into a rhythmic buzz (issue #3) |
-| zombie voices | recorded moans, "brains", screams and bites replace the synthesized moan; new `Sfx` variants `ZombieHurt`, `ZombieBite` (emitted by the sim) and `ZombieBrains` (client ambience only), added at the end of the enum so older wire numbers stay; the bite event draws no rng, so the simulation is unchanged | the square-wave moan sounded like a hum, not a zombie (issue #3) |
+| recorded voices | recorded zombie, devil and player voices replace the synthesized moan, creature hurt and player scream (§5.3); new `Sfx` variants `ZombieHurt`, `ZombieBite`, `ZombieDeath`, `PlayerDeath`, `DevilSpit` (emitted by the sim) and `ZombieBrains` (client ambience only), added at the end of the enum so older wire numbers stay; the new events (`World::voice`) draw no rng, so the simulation is unchanged | the square-wave moan sounded like a hum, not a zombie (issue #3); a sound for the devil's fireball warns the player |
 | lobby | the host's Start counts as host-ready; the guest must be Ready. Leaving the lobby frees the seat at once; the 30 s hold applies in game only | |
 | close codes | rejections close 1000; protocol violations (undecodable, > 1 KB, > 120 msg/s) close 1008 | |
 | remake constants | muzzle 0.55 forward / 0.12 right / z 0.75; fireball spawn `pos + dir·1.5r`, z 0.84; explosion lingers 8 ticks (keeps the cell occupied for placement like the original animation); player spawns face the map centre | the original kept these in art data |
