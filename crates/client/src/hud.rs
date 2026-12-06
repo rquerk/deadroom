@@ -70,8 +70,8 @@ impl Ui {
     }
 }
 
-pub fn draw_crosshair(lb: &Letterbox) {
-    let m = lb.mouse();
+/// Crosshair at `m` (logical view px): the mouse, or the gamepad's aim point.
+pub fn draw_crosshair(m: Vec2) {
     let c = Color::new(1.0, 1.0, 1.0, 0.9);
     draw_circle_lines(m.x, m.y, 7.0, 1.5, c);
     for (dx, dy) in [(1.0, 0.0), (-1.0, 0.0), (0.0, 1.0), (0.0, -1.0)] {

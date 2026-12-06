@@ -2,6 +2,7 @@
 //! in-game loop. Runs in the browser (wasm32, served by the Worker) and natively.
 
 mod audio;
+mod gamepad;
 mod hud;
 mod input;
 mod net;
@@ -450,7 +451,8 @@ impl App {
                 None => {}
             }
         } else {
-            hud::draw_crosshair(lb);
+            let pad_aim = s.my_pos(alpha).and_then(|p| self.sampler.pad_aim(p));
+            hud::draw_crosshair(pad_aim.map_or_else(|| lb.mouse(), |a| input::project(a, s.cam)));
         }
         if s.result.is_some() {
             let at = *self.result_at.get_or_insert(get_time());

@@ -42,11 +42,21 @@ cargo run -p client --release                         # solo / online via ws://1
 DEADGRID_SERVER=ws://127.0.0.1:8787 cargo run -p client --release -- --room=ABCDE
 ```
 
+On Linux the native client needs the udev headers for gamepad support (gilrs), e.g.
+`libudev-dev` on Debian/Ubuntu or `systemd-libs` on Arch.
+
 ## Controls
 
 `WASD` / arrows to move · mouse to aim · left click to fire, place or throw (grenades throw on
 release, and power follows the cursor distance) · right click detonates charge packs ·
 `1`–`0`, mouse wheel or `Q`/`E` to switch weapons · `P`/`Esc` to pause.
+
+Gamepad (Xbox names, PlayStation in brackets): left stick or d-pad to move · right stick to aim
+(direction only: the crosshair stays 6 cells away, which is also where grenades land) · `RT` (`R2`)
+to fire · `LB`/`RB` (`L1`/`R1`) for the previous/next weapon · `A` (`✕`) detonates charge packs ·
+`Start` (`Options`) to pause. Menus still use the mouse. The gamepad takes over as soon as it is
+touched, and moving the mouse hands aiming back. In the browser, press a gamepad button once after
+the page has loaded (browsers only report gamepads after that).
 
 ## Verify
 
