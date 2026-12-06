@@ -2,11 +2,15 @@
 //!
 //! The original (CWorld.ProcessAmbience) starts a moan on a fixed timer picked from the zombie
 //! count; at 9+ zombies that is every 0.2 s and the moans stack into a buzz (issue #3). Here the
-//! gaps are random, a few moans may overlap, and each moan gets a random variant and volume. More
-//! zombies on screen means shorter gaps and more overlap, up to `MAX_VOICES` at once.
+//! gaps are random, a few moans may overlap, and each moan gets a random volume (audio.rs picks
+//! the recording). Now and then a zombie says "brains" instead. More zombies on screen means
+//! shorter gaps and more overlap, up to `MAX_VOICES` at once.
 
-/// Length of one moan (`Sfx::ZombieMoan` in audio.rs); a voice counts as busy for this long.
-pub const MOAN_SECS: f64 = 1.2;
+/// Length of the longest moan or "brains" recording (audio.rs, a test checks it); a voice counts
+/// as busy for this long.
+pub const MOAN_SECS: f64 = 2.4;
+/// Share of the voices that say "brains" instead of moaning.
+const BRAINS_CHANCE: f64 = 1.0 / 6.0;
 /// Never more moans at once than this, however many zombies there are (the original's 3 channels).
 pub const MAX_VOICES: usize = 3;
 /// Average gap between moan starts for a single zombie.
@@ -17,7 +21,8 @@ const MIN_GAP_SECS: f64 = 0.7;
 /// One moan to play.
 #[derive(Debug, PartialEq)]
 pub struct Moan {
-    pub variant: u8,
+    /// "Brains" (`Sfx::ZombieBrains`) instead of a moan (`Sfx::ZombieMoan`).
+    pub brains: bool,
     pub volume: f32,
 }
 
@@ -54,7 +59,7 @@ impl Ambience {
         let mean = mean_gap(n);
         self.wait = rand(0.4 * mean, 1.6 * mean);
         self.voices.push(MOAN_SECS);
-        Some(Moan { variant: rand(0.0, 3.0).min(2.0) as u8, volume: rand(0.3, 0.5) as f32 })
+        Some(Moan { brains: rand(0.0, 1.0) < BRAINS_CHANCE, volume: rand(0.3, 0.5) as f32 })
     }
 }
 

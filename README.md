@@ -3,7 +3,8 @@
 A top-down 2.5D zombie-survival shooter in Rust. Its mechanics are reverse-engineered from the
 2007 Flash game *Boxhead: 2Play Rooms*: weapon stats, combo-unlock progression, AI, wave formulas
 and the 25 Hz tick. It plays with mouse aiming and online multiplayer on Cloudflare Workers +
-Durable Objects. Presentation is original: procedural art, synthesized audio and new maps. See
+Durable Objects. Presentation is original: procedural art, synthesized sound effects, recorded
+zombie voices and new maps. See
 `SPEC.md` for the full analysis and design.
 
 ## Layout
@@ -12,10 +13,11 @@ Durable Objects. Presentation is original: procedural art, synthesized audio and
 |---|---|
 | `crates/sim` | deterministic headless simulation, map files, wire protocol, snapshot deltas (all unit-tested) |
 | `crates/client` | macroquad client (browser wasm + native): renderer, HUD, menus, lobby, prediction |
+| `crates/client/assets/sounds` | the zombie voices (moans, "brains", screams, bites): our own recordings, Ogg Vorbis, embedded in the binary |
 | `crates/client/web` | `index.html` + `net_bridge.js` (miniquad plugin: WebSocket, clipboard, URL) |
 | `worker` | Cloudflare Worker + `Room` Durable Object (worker-rs), runs `sim` authoritatively |
 | `crates/netcheck` | native end-to-end check of the online protocol against a running worker |
-| `scripts/` | `build-web.sh` (wasm client → `worker/public/`), `dev.sh` (build + `wrangler dev`) |
+| `scripts/` | `build-web.sh` (wasm client → `worker/public/`), `dev.sh` (build + `wrangler dev`), `process-sounds.sh` (raw voice takes → `crates/client/assets/sounds/`, needs ffmpeg) |
 | `tools/swfdecomp` | the SWF/AVM1 deobfuscating decompiler used for the analysis (Phase 1) |
 | `tools/mapgen.py` | generator/validator for the original maps in `crates/sim/maps/` |
 | `tools/cdp-play.mjs` | headless-Chromium driver used for screenshots and two-tab e2e checks |

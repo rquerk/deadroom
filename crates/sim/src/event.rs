@@ -26,6 +26,13 @@ pub enum Sfx {
     GameOver,
     Click,
     Empty,
+    // new variants go last so the wire numbers of the ones above stay the same
+    /// A zombie is hit or dies (devils keep `CreatureHurt`).
+    ZombieHurt,
+    /// A zombie hits a player.
+    ZombieBite,
+    /// Ambience only (played by the client, never emitted by the sim).
+    ZombieBrains,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]

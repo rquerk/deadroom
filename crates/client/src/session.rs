@@ -359,7 +359,7 @@ impl Session {
             })
             .count();
         if let Some(m) = self.amb.update(dt, n, macroquad::rand::gen_range) {
-            self.fx.sounds.push((Sfx::ZombieMoan, m.variant, m.volume));
+            self.fx.sounds.push((if m.brains { Sfx::ZombieBrains } else { Sfx::ZombieMoan }, 0, m.volume));
         }
     }
 

@@ -1,8 +1,10 @@
-//! Procedural sound effects: every `Sfx` is synthesised at startup into a 16-bit mono WAV
-//! (noise bursts, pitched blips, thumps) and played through macroquad's audio.
+//! Sound effects. Most `Sfx` are synthesised at startup into a 16-bit mono WAV (noise bursts,
+//! pitched blips, thumps); the zombie voices are recordings (`SAMPLES`). All play through
+//! macroquad's audio.
 
 use macroquad::audio::{PlaySoundParams, Sound, load_sound_from_bytes, play_sound};
 use sim::event::Sfx;
+use std::borrow::Cow;
 use std::collections::HashMap;
 
 const RATE: u32 = 44100;
@@ -32,9 +34,10 @@ struct Spec {
     vol: f32,
 }
 
-fn spec(s: Sfx, variant: u8) -> Spec {
+/// The synth recipe of a sound, `None` for the recorded ones (`SAMPLES`).
+fn spec(s: Sfx, variant: u8) -> Option<Spec> {
     let v = variant as f32;
-    match s {
+    Some(match s {
         Sfx::Pistol => Spec { dur: 0.12, noise: 0.7, f0: 900.0, f1: 200.0, decay: 30.0, lp: 0.5, square: true, vol: 0.5 },
         Sfx::Uzi => Spec { dur: 0.08, noise: 0.8, f0: 1100.0, f1: 300.0, decay: 45.0, lp: 0.6, square: true, vol: 0.4 },
         Sfx::Shotgun => Spec { dur: 0.3, noise: 0.95, f0: 300.0, f1: 60.0, decay: 12.0, lp: 0.35, square: false, vol: 0.7 },
@@ -50,11 +53,106 @@ fn spec(s: Sfx, variant: u8) -> Spec {
         Sfx::CreatureHurt => Spec { dur: 0.35, noise: 0.45, f0: 180.0 + v * 30.0, f1: 90.0, decay: 7.0, lp: 0.3, square: true, vol: 0.4 },
         Sfx::HitFloor => Spec { dur: 0.2, noise: 0.6, f0: 90.0, f1: 40.0, decay: 15.0, lp: 0.2, square: false, vol: 0.5 },
         Sfx::PlayerScream => Spec { dur: 0.6, noise: 0.25, f0: 420.0, f1: 160.0, decay: 4.0, lp: 0.5, square: true, vol: 0.45 },
-        Sfx::ZombieMoan => Spec { dur: 1.2, noise: 0.2, f0: 110.0 + v * 15.0, f1: 80.0, decay: 2.0, lp: 0.2, square: true, vol: 0.2 },
         Sfx::LevelUp => Spec { dur: 0.6, noise: 0.0, f0: 440.0, f1: 880.0, decay: 3.0, lp: 0.9, square: true, vol: 0.35 },
         Sfx::GameOver => Spec { dur: 1.4, noise: 0.1, f0: 300.0, f1: 70.0, decay: 1.8, lp: 0.6, square: true, vol: 0.45 },
         Sfx::Click => Spec { dur: 0.04, noise: 0.3, f0: 1200.0, f1: 1000.0, decay: 80.0, lp: 0.8, square: true, vol: 0.25 },
         Sfx::Empty => Spec { dur: 0.06, noise: 0.0, f0: 300.0, f1: 250.0, decay: 50.0, lp: 0.8, square: true, vol: 0.25 },
+        Sfx::ZombieMoan | Sfx::ZombieBrains | Sfx::ZombieHurt | Sfx::ZombieBite => return None,
+    })
+}
+
+/// Recorded zombie voices (raw takes → `scripts/process-sounds.sh`), Ogg Vorbis mono, embedded
+/// in the binary. Each recording is one variant of its sound.
+const SAMPLES: [(Sfx, &[&[u8]]); 4] = [
+    (
+        Sfx::ZombieMoan,
+        &[
+            include_bytes!("../assets/sounds/zombie_moan_1.ogg"),
+            include_bytes!("../assets/sounds/zombie_moan_2.ogg"),
+            include_bytes!("../assets/sounds/zombie_moan_3.ogg"),
+        ],
+    ),
+    (
+        Sfx::ZombieBrains,
+        &[include_bytes!("../assets/sounds/zombie_brains_1.ogg"), include_bytes!("../assets/sounds/zombie_brains_2.ogg")],
+    ),
+    (
+        Sfx::ZombieHurt,
+        &[include_bytes!("../assets/sounds/zombie_scream_1.ogg"), include_bytes!("../assets/sounds/zombie_scream_2.ogg")],
+    ),
+    (
+        Sfx::ZombieBite,
+        &[
+            include_bytes!("../assets/sounds/zombie_bite_1.ogg"),
+            include_bytes!("../assets/sounds/zombie_bite_2.ogg"),
+            include_bytes!("../assets/sounds/zombie_bite_3.ogg"),
+        ],
+    ),
+];
+
+fn samples(s: Sfx) -> Option<&'static [&'static [u8]]> {
+    SAMPLES.iter().find(|(x, _)| *x == s).map(|(_, v)| *v)
+}
+
+/// Number of variants of a sound: one per recording, 3 for the synthesised ones.
+fn variants(s: Sfx) -> u8 {
+    samples(s).map_or(3, |v| v.len() as u8)
+}
+
+/// Volume of a recording relative to the synthesised effects (the takes are normalised to the
+/// same loudness by the script).
+fn sample_gain(s: Sfx) -> f32 {
+    match s {
+        Sfx::ZombieHurt => 0.5,
+        Sfx::ZombieBite => 0.8,
+        _ => 1.0,
+    }
+}
+
+/// At most this many of one recorded sound at once, so a crowd under fire or a zombie chewing on
+/// a player does not stack into noise. The ambience limits its moans itself (`ambience.rs`).
+fn max_overlap(s: Sfx) -> usize {
+    match s {
+        Sfx::ZombieHurt => 2,
+        Sfx::ZombieBite => 1,
+        _ => usize::MAX,
+    }
+}
+
+/// Playing length of an Ogg Vorbis file in seconds: the last page's granule position (samples)
+/// divided by the sample rate from the identification header.
+fn ogg_secs(bytes: &[u8]) -> f64 {
+    let last = bytes.windows(4).rposition(|w| w == b"OggS").unwrap_or(0);
+    let granule = u64::from_le_bytes(bytes[last + 6..last + 14].try_into().unwrap());
+    // first page: 27-byte header + segment table, then the packet "\x01vorbis", version, channels, rate
+    let rate_at = 27 + bytes[26] as usize + 12;
+    let rate = u32::from_le_bytes(bytes[rate_at..rate_at + 4].try_into().unwrap());
+    granule as f64 / rate.max(1) as f64
+}
+
+/// A random variant out of `n`, never `last` again (when there is a choice). `r` is any random
+/// number.
+fn pick_variant(n: u8, last: Option<u8>, r: u32) -> u8 {
+    match last {
+        Some(l) if n > 1 => (l + 1 + (r % (n as u32 - 1)) as u8) % n,
+        _ => (r % n.max(1) as u32) as u8,
+    }
+}
+
+/// End times of the recorded sounds still playing, per sound.
+#[derive(Default)]
+struct Voices(HashMap<Sfx, Vec<f64>>);
+
+impl Voices {
+    /// Starts a sound of `secs` at `now` unless `max` of it are already playing.
+    fn start(&mut self, s: Sfx, now: f64, secs: f64, max: usize) -> bool {
+        let v = self.0.entry(s).or_default();
+        v.retain(|&end| end > now);
+        if v.len() >= max {
+            return false;
+        }
+        v.push(now + secs);
+        true
     }
 }
 
@@ -101,7 +199,7 @@ fn wav(pcm: &[i16]) -> Vec<u8> {
     v
 }
 
-pub const ALL_SFX: [Sfx; 20] = [
+pub const ALL_SFX: [Sfx; 23] = [
     Sfx::Pistol,
     Sfx::Uzi,
     Sfx::Shotgun,
@@ -122,20 +220,36 @@ pub const ALL_SFX: [Sfx; 20] = [
     Sfx::GameOver,
     Sfx::Click,
     Sfx::Empty,
+    Sfx::ZombieHurt,
+    Sfx::ZombieBite,
+    Sfx::ZombieBrains,
 ];
 
 pub struct Audio {
     sounds: HashMap<(Sfx, u8), Sound>,
+    /// Playing length of each recorded variant, for `voices`.
+    lengths: HashMap<(Sfx, u8), f64>,
+    voices: Voices,
+    /// The variant of each recorded sound played last, so it does not repeat right away.
+    last: HashMap<Sfx, u8>,
     pub enabled: bool,
     played_this_frame: u32,
 }
 
 impl Audio {
     pub async fn load() -> Audio {
-        let mut wavs = Vec::with_capacity(ALL_SFX.len() * 3);
+        let mut wavs: Vec<(Sfx, u8, Cow<'static, [u8]>)> = Vec::with_capacity(ALL_SFX.len() * 3);
+        let mut lengths = HashMap::new();
         for (i, &s) in ALL_SFX.iter().enumerate() {
-            for v in 0..3u8 {
-                let bytes = render(&spec(s, v), 0x9E37_79B9u32.wrapping_mul(i as u32 * 3 + v as u32 + 1));
+            for v in 0..variants(s) {
+                let bytes = match spec(s, v) {
+                    Some(sp) => Cow::Owned(render(&sp, 0x9E37_79B9u32.wrapping_mul(i as u32 * 3 + v as u32 + 1))),
+                    None => {
+                        let ogg = samples(s).expect("a sound without a spec is recorded")[v as usize];
+                        lengths.insert((s, v), ogg_secs(ogg));
+                        Cow::Borrowed(ogg)
+                    }
+                };
                 wavs.push((s, v, bytes));
             }
         }
@@ -168,7 +282,7 @@ impl Audio {
             }
         })
         .await;
-        Audio { sounds, enabled: true, played_this_frame: 0 }
+        Audio { sounds, lengths, voices: Voices::default(), last: HashMap::new(), enabled: true, played_this_frame: 0 }
     }
 
     pub fn begin_frame(&mut self) {
@@ -179,7 +293,19 @@ impl Audio {
         if !self.enabled || self.played_this_frame > 12 {
             return;
         }
-        if let Some(snd) = self.sounds.get(&(s, variant % 3)) {
+        let (variant, volume) = if samples(s).is_some() {
+            // recordings: the client picks the take (the sim's variant is ignored)
+            let v = pick_variant(variants(s), self.last.get(&s).copied(), macroquad::rand::rand());
+            let secs = self.lengths.get(&(s, v)).copied().unwrap_or(1.0);
+            if !self.voices.start(s, macroquad::time::get_time(), secs, max_overlap(s)) {
+                return;
+            }
+            self.last.insert(s, v);
+            (v, volume * sample_gain(s))
+        } else {
+            (variant % 3, volume)
+        };
+        if let Some(snd) = self.sounds.get(&(s, variant)) {
             self.played_this_frame += 1;
             play_sound(snd, PlaySoundParams { looped: false, volume });
         }
@@ -194,7 +320,8 @@ mod tests {
     fn all_sfx_render_valid_non_silent_wav() {
         for (i, &s) in ALL_SFX.iter().enumerate() {
             for v in 0..3u8 {
-                let bytes = render(&spec(s, v), 0x9E37_79B9u32.wrapping_mul(i as u32 * 3 + v as u32 + 1));
+                let Some(sp) = spec(s, v) else { continue };
+                let bytes = render(&sp, 0x9E37_79B9u32.wrapping_mul(i as u32 * 3 + v as u32 + 1));
                 assert!(bytes.len() > 44);
                 assert_eq!(&bytes[0..4], b"RIFF");
                 assert_eq!(&bytes[8..16], b"WAVEfmt ");
@@ -211,5 +338,51 @@ mod tests {
                 assert!(peak > 500, "{s:?} v{v} peak too quiet: {peak}");
             }
         }
+    }
+
+    #[test]
+    fn every_sfx_is_either_synthesised_or_recorded() {
+        for &s in &ALL_SFX {
+            assert!(spec(s, 0).is_some() != samples(s).is_some(), "{s:?}");
+        }
+    }
+
+    #[test]
+    fn recordings_are_ogg_and_short() {
+        for (s, takes) in SAMPLES {
+            for (i, ogg) in takes.iter().enumerate() {
+                assert_eq!(&ogg[0..4], b"OggS", "{s:?} {i}");
+                let secs = ogg_secs(ogg);
+                assert!((0.5..3.0).contains(&secs), "{s:?} {i}: {secs:.2} s");
+            }
+        }
+    }
+
+    #[test]
+    fn ambience_voices_are_no_longer_than_moan_secs() {
+        for s in [Sfx::ZombieMoan, Sfx::ZombieBrains] {
+            for ogg in samples(s).unwrap() {
+                assert!(ogg_secs(ogg) <= crate::ambience::MOAN_SECS, "{s:?}: {:.2} s", ogg_secs(ogg));
+            }
+        }
+    }
+
+    #[test]
+    fn variants_do_not_repeat_right_away() {
+        for r in 0..100 {
+            assert_ne!(pick_variant(3, Some(1), r), 1);
+            assert_ne!(pick_variant(2, Some(0), r), 0);
+            assert!(pick_variant(3, None, r) < 3);
+            assert_eq!(pick_variant(1, Some(0), r), 0);
+        }
+    }
+
+    #[test]
+    fn voices_cap_overlap_and_free_up_when_done() {
+        let mut v = Voices::default();
+        assert!(v.start(Sfx::ZombieBite, 0.0, 1.0, 1));
+        assert!(!v.start(Sfx::ZombieBite, 0.5, 1.0, 1));
+        assert!(v.start(Sfx::ZombieHurt, 0.5, 1.0, 1), "other sounds are counted apart");
+        assert!(v.start(Sfx::ZombieBite, 1.0, 1.0, 1));
     }
 }

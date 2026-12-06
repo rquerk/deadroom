@@ -13,6 +13,15 @@ fn cr(t: &mut Thing) -> &mut Creature {
     t.kind.creature_mut().expect("creature")
 }
 
+/// The sound of a creature being hit or dying.
+fn hurt_sfx(is_player: bool, devil: bool) -> Sfx {
+    match (is_player, devil) {
+        (true, _) => Sfx::PlayerScream,
+        (false, true) => Sfx::CreatureHurt,
+        (false, false) => Sfx::ZombieHurt,
+    }
+}
+
 impl World {
     pub fn spawn_creature(&mut self, devil: bool, pos: V3, speed: f64) -> ThingId {
         let mut c = if devil {
@@ -160,14 +169,18 @@ impl World {
                 self.clear_collide_cell(t);
                 let v = self.rng.below(2);
                 cr(t).anim.set(if v == 0 { AnimKind::Hit1 } else { AnimKind::Hit2 });
-                self.sound(if is_player { Sfx::PlayerScream } else { Sfx::CreatureHurt }, pos);
+                self.sound(hurt_sfx(is_player, devil), pos);
+                if is_player && s == St::ZombieHit {
+                    // the client picks the variant: no rng draw, so the sim stays as it was
+                    self.ev(Event::Sound { sfx: Sfx::ZombieBite, x: pos.x as f32, y: pos.y as f32, variant: 0 });
+                }
                 if self.map.flags_at(pos) & flag::STATIC_IMPASSABLE != 0 {
                     cr(t).delta = V3::ZERO;
                 }
             }
             St::Dying => {
                 let pos = t.pos;
-                self.sound(if is_player { Sfx::PlayerScream } else { Sfx::CreatureHurt }, pos);
+                self.sound(hurt_sfx(is_player, devil), pos);
                 self.clear_collide_cell(t);
                 t.flags &= !tflag::COLLIDABLE;
                 t.affect_flags = 0;
